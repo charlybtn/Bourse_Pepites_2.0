@@ -1,14 +1,175 @@
 {
-  "run_at": null,
-  "heure_paris": null,
-  "duration_s": 0,
-  "n_candidates": 0,
-  "n_histories": 0,
+  "run_at": "2026-12-22T00:16:52.281696+01:00",
+  "heure_paris": "2026-12-22T00:16:52.281713+01:00",
+  "duration_s": 22.81,
+  "n_candidates": 1522,
+  "n_histories": 1522,
+  "historiques_recus": 1522,
   "n_scored": 0,
   "n_alerts": 0,
-  "stats": {},
-  "audit": {},
+  "n_incomplete_processed": 775,
+  "stats": {
+    "below_probability_or_lower_bound": 938,
+    "below_technical_score": 580,
+    "net_gain_feasible": 50,
+    "passed_probability": 4,
+    "below_min_net_gain": 4
+  },
+  "audit": {
+    "funnel": {
+      "history_stale": 0,
+      "no_indicators": 0,
+      "below_technical_score": 580,
+      "no_bootstrap": 0,
+      "below_probability_or_lower_bound": 938,
+      "passed_probability": 4,
+      "below_min_net_gain": 4,
+      "spam_filtered": 0
+    },
+    "analysed_with_indicators": 1522,
+    "potential_net_gain_eur": {
+      "min": 0.0,
+      "median": 13.38,
+      "max": 171.0,
+      "at_least_min_net_gain": 50,
+      "min_net_gain_required": 40.0
+    }
+  },
   "errors": {},
   "alerts": [],
-  "near_misses": []
+  "near_misses": [
+    {
+      "ticker": "UQA.VI",
+      "score": 75,
+      "p_win": 0.5988,
+      "p_min": 0.6,
+      "p_low": 0.5873,
+      "net_gain": null,
+      "min_net_gain": 40.0,
+      "proximity": 0.998,
+      "reason": "probability",
+      "weak_history": false
+    },
+    {
+      "ticker": "UNI.MC",
+      "score": 50,
+      "p_win": 0.5976,
+      "p_min": 0.6,
+      "p_low": 0.5861,
+      "net_gain": null,
+      "min_net_gain": 40.0,
+      "proximity": 0.996,
+      "reason": "probability",
+      "weak_history": false
+    },
+    {
+      "ticker": "NOS.LS",
+      "score": 70,
+      "p_win": 0.5794,
+      "p_min": 0.6,
+      "p_low": 0.5679,
+      "net_gain": null,
+      "min_net_gain": 40.0,
+      "proximity": 0.966,
+      "reason": "probability",
+      "weak_history": false
+    },
+    {
+      "ticker": "BAMNB.AS",
+      "score": 55,
+      "p_win": 0.5766,
+      "p_min": 0.6,
+      "p_low": 0.5651,
+      "net_gain": null,
+      "min_net_gain": 40.0,
+      "proximity": 0.961,
+      "reason": "probability",
+      "weak_history": false
+    },
+    {
+      "ticker": "BCP.LS",
+      "score": 85,
+      "p_win": 0.5766,
+      "p_min": 0.6,
+      "p_low": 0.5651,
+      "net_gain": null,
+      "min_net_gain": 40.0,
+      "proximity": 0.961,
+      "reason": "probability",
+      "weak_history": false
+    },
+    {
+      "ticker": "EDP.LS",
+      "score": 70,
+      "p_win": 0.5766,
+      "p_min": 0.6,
+      "p_low": 0.5651,
+      "net_gain": null,
+      "min_net_gain": 40.0,
+      "proximity": 0.961,
+      "reason": "probability",
+      "weak_history": false
+    },
+    {
+      "ticker": "BPE.MI",
+      "score": 65,
+      "p_win": 0.5732,
+      "p_min": 0.6,
+      "p_low": 0.5617,
+      "net_gain": null,
+      "min_net_gain": 40.0,
+      "proximity": 0.955,
+      "reason": "probability",
+      "weak_history": false
+    },
+    {
+      "ticker": "ABN.AS",
+      "score": 85,
+      "p_win": 0.572,
+      "p_min": 0.6,
+      "p_low": 0.5605,
+      "net_gain": null,
+      "min_net_gain": 40.0,
+      "proximity": 0.953,
+      "reason": "probability",
+      "weak_history": false
+    },
+    {
+      "ticker": "BMED.MI",
+      "score": 65,
+      "p_win": 0.5688,
+      "p_min": 0.6,
+      "p_low": 0.5572,
+      "net_gain": null,
+      "min_net_gain": 40.0,
+      "proximity": 0.948,
+      "reason": "probability",
+      "weak_history": false
+    },
+    {
+      "ticker": "DNQ.F",
+      "score": 85,
+      "p_win": 0.5664,
+      "p_min": 0.6,
+      "p_low": 0.5548,
+      "net_gain": null,
+      "min_net_gain": 40.0,
+      "proximity": 0.944,
+      "reason": "probability",
+      "weak_history": false
+    }
+  ],
+  "config": {
+    "tax_rate": 0.19,
+    "commission_rate": 0.0034999999999999996,
+    "horizon": 30,
+    "simulations": 5000,
+    "block_size": 5,
+    "target_pct": 0.0,
+    "stop_atr": 2.0,
+    "probability_min": 0.0,
+    "lower_bound_min": 0.4,
+    "min_net_gain_eur": 40.0,
+    "min_win_probability": 0.6
+  }
 }
