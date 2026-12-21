@@ -1,0 +1,125 @@
+# CHANGELOG — Bourse Pépites
+
+## [2026-12-21] — Pépites 2.0 (nouveau dépôt propre)
+
+- **Nouveau départ** : dépôt neuf sans l'historique Git de l'ancien dépôt (7 117 commits, 306 Mo). Les fichiers d'état repartent de valeurs vides.
+- **Point 1 — progression sans bruit** : `collect_market_data.py` n'appelle plus `save_scan_progress` à chaque lot. `save_scan_progress` (`agents_bourse.py`) n'écrit plus sur GitHub pour une génération d'univers de shard : fichier local + table `discovery_state` du shard. Enregistrement une seule fois en fin de shard. `PROGRESSION_GITHUB_SYNC=1` rétablit l'envoi GitHub.
+- **Point 2 — workflows** : `cache_bourse.sqlite3` retiré des étapes `actions/cache` (découverte et collecte) ; `cache: pip` ajouté aux jobs `collect` et `merge` ; `discover-universe` passe de `timeout-minutes: 30` à `90` pour couvrir `--max-runtime 60`.
+- **Point 3 — audit d'efficacité** : bloc `audit` dans `derniere_execution.json` (compteurs du funnel et gain net potentiel `min`/`median`/`max`, nombre de titres atteignant `min_net_gain_required`). Aucun seuil modifié (choix A conservé).
+- **Docs** : README, AGENTS.md et GUIDE_COMPLET_DEPOT.md alignés (cache Actions, timeout découverte, progression, audit).
+- **Tests** : `pytest -q .github/workflows/tests` → 173 tests réussis.
+
+## [2026-12-21] — Historiques faibles acceptés avec avertissement
+
+- **Règle** : un historique de 160 à 209 séances n'est plus rejeté. Il est exporté, analysé par le scanner, et l'alerte affiche « ⚠️ Attention historique faible : N séances ». Sous 160 séances, le titre reste exclu (la simulation exige 150 rendements, plus une marge pour la séance partielle).
+- **Code** : constantes `HISTORY_FULL_SESSIONS` (210) et `HISTORY_WEAK_MIN_SESSIONS` (160, réglable par `HISTORIQUE_FAIBLE_MIN_SEANCES`) remplacent les seuils 210 en dur (`agents_bourse.py`, `collect_market_data.py`). `indicators()` renvoie `weak_history` et `history_sessions` ; `trend` reste False sans moyenne mobile 200 jours.
+- **Diagnostics** : les échecs sous le plancher sont comptés par tranche (`historique_tres_court_moins_60`, `historique_tres_court_60_a_plancher`) ; nouveau compteur `weak_history_exported` (manifest, additionné par `merge_shards.py`) ; `metadata.json` porte `weak_history`.
+- **Tests** : nouveau `test_historique_faible.py` ; `test_reprise_isin_sources.py` mis à jour pour les nouvelles raisons d'échec.
+
+## [2026-12-20 bis] — Reprise persistante, ISIN élargi, diagnostics
+
+- **Reprise persistante** (remplace la règle du 2026-12-18 sur l'absence de reprise) : table SQLite `history_retry`, second passage titre par titre dans le même run (`retry_failed_histories`, `download_single_history`), délai exponentiel plafonné à 72 h, 8 tentatives. Les files `a_verifier` et JSON `a_reessayer` restent supprimées.
+- **ISIN** : nouvelle chaîne `resolve_isin_chain` (fiche Yahoo, registre, yfinance, Aandelenpagina, référentiel Twelve Data sans clé) appliquée à tout historique transmis. Un titre sans ISIN reste dans le run avec `isin_missing=true` et un ⚠️ dans l'alerte. Les ISIN du registre sont maintenant injectés dans `metadata.json` (auparavant, seuls les titres ayant des fondamentaux les recevaient).
+- **Diagnostics** : `history_failure_reasons`, `history_retry_*`, `isin_stats` et `isin_missing_exported` dans le manifest, additionnés par `merge_shards.py`.
+- **`persist_history.py`** : `history_retry` ajoutée aux tables fusionnées à la restauration (hors critère des 50 %).
+- **Tests** : nouveau `test_reprise_isin_sources.py` ; `test_scanner_static.py` aligné sur la nouvelle règle de reprise.
+- **Choix du 2026-12-20** : spread inconnu toujours compté comme incomplet ; sources externes sans clé uniquement.
+
+## [2026-12-20] — Correction de l'échec du reset et fiabilisation
+
+- **Cause de l'échec du run Mémoire #92** : `reset-universe` vide des tables, puis `persist_history.py save` refusait la sauvegarde (moins de 50 % des lignes du snapshot distant). Le job échouait et `discover-universe`, `merge-universe`, `collect` et `merge` étaient ignorés.
+- **Workflow mémoire** : `FORCE_SNAPSHOT_SAVE=1` limité à la sauvegarde du job `reset-universe` ; `SHARD: discovery` ajouté au job `discover-universe` (il restaurait la branche `history-store` au lieu de `history-store-discovery`) ; reset des tables d'univers dans les 12 bases de shards ; cache Actions non restauré si `reset_all=true` ; sauvegarde de `merge-universe` uniquement si `success()` ; timeout de `reset-universe` porté à 60 minutes.
+- **Workflow scanner** : échec explicite (annotation d'erreur) si aucun artefact mémoire exploitable, au lieu d'un run vert sans analyse.
+- **`agents_bourse.py`** : `github_delete` ne renvoie plus `True` quand l'état du fichier est indéterminé (erreur réseau ou HTTP inattendu) ; nouveau `_github_file_state`.
+- **Tests** : nouveau fichier `test_corrections_2026_12_20.py` (reset puis save, garde 50 %, workflows, `github_delete`).
+- **Documentation** : README (reset, `CIBLE_MAX_PCT`, mémoire des rejets) et guide alignés sur le code (spread/ISIN inconnus promus, plus de file a_verifier, découverte en 12 shards).
+
+## [2026-12-19 soir] — Découverte en 12 shards parallèles, bouton reset univers, actions Node 24
+
+- **Découverte en 12 shards parallèles** : `DISCOVERY_BANDS` = 12 bandes de prix contiguës couvrant [1, 250] €. Chaque shard (`discover_universe_shard`) traite une seule bande, sans écriture SQLite (`screener(..., persist=False)`), et écrit `universe_shard_N.json` + `universe_manifest_shard_N.json`.
+- **`merge_universe.py`** (nouveau) : fusion des 12 shards de découverte. Applique `trash_updates`, `isin_updates`, `isin_lookup_updates` en SQLite (`history-store-discovery`), déduplique par ISIN puis nom normalisé, somme les diagnostics, écrit `universe.json`. Statut `complete` uniquement si les 12 shards sont présents et complets ; sinon `incomplete` avec `shards_missing`.
+- **`reset_universe.py`** (nouveau) + input `reset_all` + job `reset-universe` : efface `trash_memory`, `universe_membership`, `isin_lookup_cache`, `discovery_state`, et supprime les `etat_scan_progression_shard0..11.json` + `memoire_rejets_24h.json` (local + GitHub via `github_delete`). **Conserve** `histories`, `fundamentals`, `news`, `isin_registry`.
+- **Workflow mémoire refondu** : jobs `tests` → `reset-universe` (conditionnel) → `discover-universe` (matrix 12) → `merge-universe` → `collect` (matrix 12) → `merge`. `collect` dépend de `merge-universe`. Variable `UNIVERSE_GENERATION_ID=${{ github.run_id }}` partagée par les 12 shards.
+- **Versions d'actions mises à jour** : `actions/checkout@v5`, `actions/setup-python@v6`, `actions/upload-artifact@v5`, `actions/download-artifact@v5`, `actions/github-script@v8`. `actions/cache@v4` laissé (à vérifier sur GitHub Releases avant v5).
+- **`agents_bourse.py`** : ajout de `DISCOVERY_BANDS`, `discovery_bands_for_shard()`, `discover_universe_shard()`, `build_universe_shard_payload()`, `reset_universe_all()`, `github_delete()`, `_current_generation_id()`. `screener(bands=None, persist=True)` : en mode `persist=False`, sérialise trash/isin/isin_lookup dans `SCREENER_LAST_*_UPDATES` pour export JSON.
+- **`collect_market_data.py`** : ajout de `_write_shard_discovery()`, basculement automatique en mode parallèle dans `run_discovery()` si `total_shards > 1`.
+- **Tests** : ajout de `test_discovery_bands_cover_full_price_range`, `test_discovery_bands_for_shard_returns_exact_band`, `test_discover_universe_shard_functions_exist`, `test_screener_persist_false_returns_updates_in_globals`, `test_merge_universe_script_exists`, `test_reset_universe_script_exists`, `test_workflow_has_reset_all_input_and_job`, `test_workflow_discover_universe_is_matrix_12`, `test_workflow_has_merge_universe_job_and_collect_depends_on_it`, `test_workflow_uses_updated_action_versions`, `test_scanner_workflow_uses_github_script_v8`, `test_discover_universe_shard_runs_one_band`, `test_discover_universe_shard_does_not_write_trash_to_sqlite`, `test_discover_universe_shard_rejects_invalid_total_shards`, `test_reset_universe_all_clears_trash_and_preserves_histories`, `test_reset_universe_all_with_delete_files_removes_state_json`, `test_merge_universe_dedupes_candidates`, `test_merge_universe_applies_trash_updates`, `test_merge_universe_missing_shard_marks_incomplete`, `test_merge_universe_no_shards_returns_error`, `test_github_delete_calls_api`.
+- **Documentation** : README, AGENTS, CHANGELOG, NOTES_CORRECTIONS mis à jour.
+
+## [2026-12-19] — Exchanges resserrés, devise EUR obligatoire, dédup par nom, incomplete propagé
+
+- **`EXCHANGES` restreint aux 13 places principales** : `PAR, AMS, BRU, LIS, MIL, MCE, LSE, HEL, VIE, ISE, ATH, FRA, GER`. Retrait des secondaires allemandes (`BER, DUS, HAM, MUN, STU`) et MTF (`TAL, AQS, IOB, LIT, RIS`).
+- **Devise EUR obligatoire** : absente (`devise_inconnue`) ou non-EUR (`devise_non_eur`) → trash TTL 7 jours.
+- **Dédup par nom normalisé** : `_normalize_name()` + fusion dans `_dedupe_by_isin`.
+- **Propagation `incomplete` dans `metadata.json`**.
+- **Diagnostics enrichis** : `duplicate_name`, `rejected_currency_unknown`, `rejected_currency`, `rejected_type`, `unknown_type`.
+- **Tests et documentation** alignés.
+
+## [2026-12-18 soir] — Choix A assumé, pas de file de reprise, near misses, incomplets acceptés
+
+- **Choix A assumé** : `MIN_NET_GAIN_EUR` (40.0) et `MIN_WIN_PROBABILITY` (0.60) conservés, exposés en env vars.
+- **Télémétrie** : `near_misses` (10 titres les plus proches du seuil) dans `derniere_execution.json`.
+- **Règle 2026-12-18** : plus de file `a_verifier` ni `a_reessayer`. Données inconnues → `incomplete=True` + `incomplete_reasons`. Seuls les rejets confirmés vont en trash.
+- **`agents_bourse.screener`** : données inconnues acceptées avec flag. `screener_bands()` filtré contre `CFG`.
+- **`agents_bourse.discover_universe`** : `incomplete_symbols` propagé.
+- **`collect_market_data.py`** : suppression de `verify_review_tickers`.
+- **`github_write`** : copie locale systématique au succès API.
+- **`merge_shards.py`** : `history_refresh_hours` dynamique ; retour 2 si `count_mismatches` sur 12/12.
+
+## [2026-12-17 soir] — TTL différencié, bandes filtrées, merge strict, doc alignée
+
+- **TTL poubelle différencié** (`TRASH_TTL_BY_REASON`) : 7 j volatil, 14 j capitalisation, 30 j reste.
+- **`screener_bands()` filtré contre `CFG.price_min`/`price_max`**.
+- **`github_write`** : copie locale systématique.
+- **`merge_shards.py`** : `history_refresh_hours` dynamique + retour 2 si mismatch.
+- **`collect_market_data.py`** : `_purge_parquet_cache()` appelée une seule fois.
+- **Documentation** : `GUIDE_COMPLET_DEPOT.md` réécrit ; bandeau `[OBSOLÈTE]` dans `RAPPORT_CORRECTIONS.md`.
+
+## [2026-12-17] — Découverte unique, reprise exacte, mémoire sécurisée, fusion contrôlée
+
+- Découverte unique par cycle, `universe_generation_id`, statut complet/incomplet, reprise par tranche.
+- `persist_history.py` réécrit (branche absente ≠ erreur Git, sélection intégrité/complétude/fraîcheur, publication atomique).
+- `merge_shards.py` : compteurs additionnés, provenance shard, manifest final.
+- Tests fonctionnels `test_pipeline_robustness.py`.
+
+## [2026-12-16] — ISIN facultatif, 12 shards
+
+- ISIN facultatif.
+- Documentation alignée 12 shards + `history-store-0..11`.
+- `REJECTION_TTL_HOURS` porté à 30 jours.
+- `persist_history.save()` refuse d'écraser une branche dont le snapshot est > 2× la base locale.
+
+## [2026-12-14] — 8 shards
+
+- Passage à 8 jobs de collecte en parallèle.
+- `matrix.shard: [0..7]`.
+- Fichiers `etat_scan_progression_shardX.json` et branches `history-store-X`.
+- Job `merge`.
+
+## [2026-12-13] — Fiabilité et cohérence
+
+- `_safe_symbol()` dans 3 fichiers.
+- Vérification intégrité post-restauration.
+- `curl_cffi>=0.7.0`.
+- Cache `.yfinance_tz_cache/`.
+- Retry backoff dans `download_histories`.
+- `_purge_expired_rejections()`.
+- Cache parquet.
+- Téléchargement multi-thread.
+
+## Notes pour les futures modifications
+
+1. `MIN_WIN_PROBABILITY = 0.60`, `MIN_NET_GAIN_EUR = 40.0`, `TAUX_BORNE_BASSE_MIN = 0.40` : barrières en dur (choix A assumé).
+2. `safe_symbol` doit rester identique dans les 3 fichiers.
+3. Les fichiers `-wal` et `-shm` ne doivent jamais être mis en cache par GitHub Actions.
+4. Le run 2 ne doit jamais appeler Yahoo.
+5. Aucun `schedule:` dans les workflows.
+6. Règles ATR à conserver telles quelles.
+7. Le funnel final ne doit pas être assoupli.
+8. Architecture parallèle (12 shards collecte) : conserver `SHARD` dans l'environnement, ne pas écraser les branches `history-store-*`.
+9. Ne jamais réintroduire de file `a_verifier` ni `a_reessayer` (règle 2026-12-18).
+10. Ne jamais réintroduire les secondaires allemandes ni MTF dans `EXCHANGES`.
+11. Devise EUR obligatoire : jamais d'`incomplete` pour devise inconnue.
+12. Découverte : 12 shards parallèles, `persist=False`, mises à jour SQLite sérialisées et appliquées par `merge_universe.py`.
+13. Reset univers : `reset_all=true` efface poubelle/membership/lookup/discovery/états JSON ; conserve histories/fundamentals/news/isin_registry.
+14. `actions/cache@v4` : passer à `v5` quand disponible (vérifier GitHub Releases).

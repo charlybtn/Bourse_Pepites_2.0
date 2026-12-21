@@ -1,0 +1,12 @@
+# Dernière version stable de la branche 0.2.x ; évite un saut majeur d'API.
+yfinance==0.2.66
+pandas>=2.2.0,<3.0
+numpy>=1.26.0,<3.0
+requests>=2.31.0
+pytest>=8.0.0
+# Dépendance HTTP utilisée par yfinance 0.2.66
+curl_cffi>=0.7.0
+# Backend requis par pandas pour le cache parquet (.yfinance_parquet_cache/)
+pyarrow>=15.0.0
+# Lecture des workflows YAML dans les tests
+pyyaml>=6.0

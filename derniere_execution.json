@@ -1,0 +1,14 @@
+{
+  "run_at": null,
+  "heure_paris": null,
+  "duration_s": 0,
+  "n_candidates": 0,
+  "n_histories": 0,
+  "n_scored": 0,
+  "n_alerts": 0,
+  "stats": {},
+  "audit": {},
+  "errors": {},
+  "alerts": [],
+  "near_misses": []
+}

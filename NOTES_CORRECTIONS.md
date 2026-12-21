@@ -1,0 +1,77 @@
+Notes de déploiement (état actuel)
+Fichiers modifiés par cette série de corrections : agents_bourse.py, collect_market_data.py, persist_history.py, merge_shards.py, merge_universe.py (nouveau), reset_universe.py (nouveau), .github/workflows/bourse-pepites-memoire.yml, .github/workflows/bourse-pepites.yml, .github/workflows/tests/test_scanner_static.py, .github/workflows/tests/test_pipeline_robustness.py, README.md, AGENTS.md, CHANGELOG.md, NOTES_CORRECTIONS.md.
+Les fichiers d'état de progression actuels sont etat_scan_progression_shard0.json à etat_scan_progression_shard11.json (un par shard de collecte). Il n'existe plus de fichier etat_scan_progression.json unique.
+Premier run après déploiement : lancer manuellement Bourse Pepites Memoire, avec reset_all=true pour repartir proprement de zéro (efface poubelle, découverte, progression, fichiers JSON ; conserve les historiques SQLite). Les shards reconstruisent alors leur état à partir de la première génération d'univers commune.
+Résultat attendu dans le journal : 12 shards de découverte (une bande de prix chacun), un merge-universe qui fusionne les 12 en universe.json, puis 12 shards de collecte.
+Le run 2 utilise exactement les artefacts du run mémoire qui l'a déclenché et refuse un artefact absent, illisible ou sans historique.
+
+---
+Notes complémentaires (17/12/2026)
+
+Nom historique : memoire_rejets_24h.json — le TTL réel est de 30 jours (REJECTION_TTL_HOURS = 30 * 24). Le suffixe "_24h" est un vestige. Ne pas renommer sans coordination.
+
+TTL poubelle différencié : les raisons volatiles (prix_hors_plage, spread_trop_eleve, liquidite_sous_seuil, devise_inconnue, devise_non_eur) sont conservées 7 jours, capitalisation_sous_seuil 14 jours, les raisons stables 30 jours.
+
+---
+Notes complémentaires (18/12/2026 soir) — choix A + règle 2026-12-18
+
+Choix A assumé : MIN_NET_GAIN_EUR (40.0) et MIN_WIN_PROBABILITY (0.60) sont conservés (env vars, valeurs par défaut inchangées). Des runs sans alerte sont normaux.
+
+Règle 2026-12-18 : aucune file a_verifier ni a_reessayer.
+- Données incomplètes (liquidité, capitalisation, prix, type inconnus) → ACCEPTÉES avec flag incomplete=True + incomplete_reasons.
+- Propagation : screener → discover_universe → universe.json → load_shard_universe → state["incomplete_symbols"] → run_scan → export_cumulative_cache → metadata.json → run 2.
+- save_scan_progress force state["a_reessayer"] = [] et state["a_verifier"] = [].
+- verify_review_tickers supprimée de collect_market_data.py.
+- Seuls les rejets confirmés vont en trash_memory.
+- near_misses publiés dans derniere_execution.json (10 titres les plus proches du seuil).
+
+---
+Notes complémentaires (19/12/2026) — exchanges resserrés, devise EUR obligatoire, dédup par nom
+
+Contexte : les logs du run du 18/12 ont montré que la découverte ne bouclait que 1/6 tranches en 60 minutes, avec ~34 700 résultats sur les tranches 1-15 €, et que 90 % des historiques téléchargés étaient insuffisants. Cause : cotations secondaires allemandes et MTF renvoyées en masse par Yahoo pour chaque petite société, sans historique quotidien exploitable.
+
+Corrections appliquées :
+- EXCHANGES restreint aux 13 places principales : PAR, AMS, BRU, LIS, MIL, MCE, LSE, HEL, VIE, ISE, ATH, FRA, GER. Retrait de BER, DUS, HAM, MUN, STU, TAL, AQS, IOB, LIT, RIS.
+- Devise obligatoire EUR : devise absente (devise_inconnue) ou non-EUR (devise_non_eur) → trash TTL 7 jours.
+- Dédup par nom normalisé en complément de l'ISIN.
+- Propagation incomplete dans metadata.json.
+- Diagnostics enrichis (duplicate_name, rejected_currency_unknown, rejected_currency, rejected_type, unknown_type).
+
+---
+Notes complémentaires (19/12/2026 soir) — découverte 12 shards parallèles + reset univers + actions Node 24
+
+1) Découverte en 12 shards parallèles
+
+- `DISCOVERY_BANDS` = 12 bandes de prix contiguës couvrant [1, 250] € :
+  0:[1,2[ 1:[2,3[ 2:[3,5[ 3:[5,8[ 4:[8,12[ 5:[12,18[ 6:[18,25[ 7:[25,35[ 8:[35,50[ 9:[50,75[ 10:[75,120[ 11:[120,250]
+- `discovery_bands_for_shard(shard, total_shards)` retourne la bande exacte du shard. Refuse si `total_shards != 12` ou hors bornes.
+- `discover_universe_shard(shard, total_shards, force_reset)` appelle `screener(bands=..., persist=False)` : aucune écriture SQLite. Les mises à jour `trash/isin/isin_lookup` sont sérialisées dans `universe_shard_N.json` (champs `trash_updates`, `isin_updates`, `isin_lookup_updates`).
+- `collect_market_data.py --discover-only --shard N --total-shards 12` écrit `universe_data/universe_shard_N.json` + `universe_manifest_shard_N.json`.
+- Job `merge-universe` (nouveau) appelle `merge_universe.py merge --shards-dir universe_data_shards --output-dir universe_data --expected 12`.
+- `merge_universe.py` :
+  - vérifie l'unicité de `generation_id` (les 12 shards partagent `${{ github.run_id }}`) ;
+  - applique `trash_updates`, `isin_updates`, `isin_lookup_updates` en SQLite (base discovery restaurée avant, sauvegardée après via `persist_history.py`) ;
+  - déduplique par ISIN puis nom normalisé ;
+  - somme les diagnostics ;
+  - écrit `universe.json` (même structure que `build_universe_payload`) et `universe_manifest.json` ;
+  - statut `complete` uniquement si 12/12 shards présents et tous complets, sinon `incomplete` avec `shards_missing`.
+- Le job `collect` dépend de `merge-universe` (et non plus de `discover-universe`). `collect` reçoit `universe.json` comme avant.
+
+2) Reset univers (« supprime univers »)
+
+- Nouveau fichier `reset_universe.py` (appelle `bp.reset_universe_all(delete_state_files=True)`).
+- Nouveau job `reset-universe` dans `bourse-pepites-memoire.yml`, conditionnel sur `inputs.reset_all == true`, placé entre `tests` et `discover-universe`.
+- Efface : `trash_memory`, `universe_membership`, `isin_lookup_cache`, `discovery_state` (SQLite) ; supprime `etat_scan_progression_shard0..11.json` et `memoire_rejets_24h.json` (local + GitHub via API DELETE).
+- Conserve : `histories`, `fundamentals`, `news`, `isin_registry` (cache précieux).
+- Utilité : après une modification de code (filtre, exchange, seuil), un seul clic sur `reset_all=true` remet l'univers à zéro sans perdre les historiques déjà téléchargés.
+
+3) Versions d'actions GitHub (Node.js 24)
+
+- `actions/checkout@v5`
+- `actions/setup-python@v6`
+- `actions/upload-artifact@v5`
+- `actions/download-artifact@v5`
+- `actions/github-script@v8` (workflow run 2)
+- `actions/cache@v4` laissé tel quel — à passer à `v5` dès disponibilité (vérifier https://github.com/actions/cache/releases avant bascule).
+
+Vérification recommandée après déploiement : `pytest -q .github/workflows/tests`.

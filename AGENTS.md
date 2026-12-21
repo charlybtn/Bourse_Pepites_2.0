@@ -1,0 +1,82 @@
+# Règles strictes du dépôt (AGENTS.md)
+
+## 1. Architecture réelle et verrouillée
+
+Pipeline en deux exécutions GitHub Actions + tableau de bord PWA statique :
+
+- `collect_market_data.py` : **Run 1 (collecte + découverte shard)**. En mode `--discover-only --shard N --total-shards 12`, exécute `discover_universe_shard(N, 12)` sur une bande de prix unique (pas d'écriture SQLite ; tout est sérialisé dans `universe_shard_N.json`). En mode collecte, consomme `universe.json` (`--universe-file`), filtre les tickers par shard (hash MD5), collecte historiques (`2y` initial, deltas incrémentaux), fondamentaux, actualités, exporte `pipeline_data/`. Ne contient plus `verify_review_tickers`. Exporte le flag `incomplete` par titre dans `metadata.json`.
+- `merge_universe.py` : **Fusion des 12 shards de découverte** (nouveau, 2026-12-19). Lit `universe_shard_0..11.json`, vérifie l'unicité de `generation_id`, applique `trash_updates`/`isin_updates`/`isin_lookup_updates` en SQLite, déduplique (ISIN + nom normalisé), somme les diagnostics, écrit `universe.json` + `universe_manifest.json`. Statut `complete` uniquement si les 12 shards sont présents et complets.
+- `reset_universe.py` : **Reset complet de l'univers** (nouveau, 2026-12-19). Appelle `bp.reset_universe_all(delete_state_files=True)`. Efface `trash_memory`, `universe_membership`, `isin_lookup_cache`, `discovery_state` et supprime les `etat_scan_progression_shard0..11.json` + `memoire_rejets_24h.json` (local + GitHub via API DELETE). Conserve `histories`, `fundamentals`, `news`, `isin_registry`.
+- `market_data_sources.py` : **Sources publiques complémentaires** (`resolve_isin`, `resolve_isin_twelvedata`, `fetch_aandelenpagina_profile`, `fetch_gdelt_news`, `_valid_isin`). Appelées uniquement en secours quand Yahoo est incomplet.
+- `merge_shards.py` : **Fusion des shards de collecte** (`merge`, `verify`). Additionne les compteurs, provenance shard, dédup ISIN, manifest final.
+- `persist_history.py` : **Stockage permanent SQLite** (`restore`, `save`) sur branches `history-store-0..11` + `history-store-discovery`.
+- `agents_bourse.py` : **Moteur principal & Run 2 (scanner)**. Contient : `Config`, schéma SQLite, temporisation/coupe-circuit Yahoo, `screener(bands=None, persist=True)` (persist=False en découverte parallèle), `discover_universe()` (mono), `discover_universe_shard()` (parallèle), `discovery_bands_for_shard()`, `DISCOVERY_BANDS`, `_dedupe_by_isin()`, `download_histories()`, indicateurs/scores, Monte-Carlo, Telegram, télémétrie, mode offline, `reset_universe_all()`, `github_delete()`, `_safe_symbol()`.
+- `suivi.py` et `suivi.json` : **Suivi des positions** (`enregistrer_alerte`, `enregistrer_collecte`, `actualiser_suivi`). En Run 2, `actualiser_suivi` fonctionne exclusivement hors ligne (`allow_yahoo=False`).
+- `index.html`, `manifest.json`, `icon-192.png`, `icon-512.png`, `.gitignore` : tableau de bord PWA & configuration Git.
+- Workflows & tests :
+  - `.github/workflows/bourse-pepites-memoire.yml` : Run 1. Jobs : `tests` (bloquants) → `reset-universe` (conditionnel `inputs.reset_all == true`) → `discover-universe` (matrix 12 shards, une bande de prix par shard, `--max-runtime 60`, timeout 90 min) → `merge-universe` → `collect` (matrix 12 shards, `--universe-file`) → `merge`. `timeout-minutes: 185` sur collect, `--max-runtime 170`.
+  - `.github/workflows/bourse-pepites.yml` : Run 2, `workflow_run` (sauf annulé) ou `workflow_dispatch`, strictement hors ligne (`--max-runtime 300`), commit/push des JSON de suivi.
+  - `.github/workflows/tests/test_scanner_static.py` : tests statiques. `.github/workflows/tests/test_pipeline_robustness.py` : tests fonctionnels.
+
+## 2. Fonctions, paramètres et seuils verrouillés
+
+- **Univers & préfiltrage** : prix [1 € ; 250 €], valeur quotidienne min 5 000 €, cap min 20 M€, spread max 2 %, régularité volume 90 % sur 60 séances, ISIN facultatif (déduplication ISIN + nom normalisé).
+- **Devise obligatoire EUR** : devise absente (`devise_inconnue`) ou non-EUR (`devise_non_eur`) → trash TTL 7 jours. Une devise inconnue n'est jamais acceptée en `incomplete`.
+- **Places principales uniquement (13)** : `PAR, AMS, BRU, LIS, MIL, MCE, LSE, HEL, VIE, ISE, ATH, FRA, GER`. Retrait des secondaires allemandes (`BER, DUS, HAM, MUN, STU`) et MTF (`TAL, AQS, IOB, LIT, RIS`).
+- **Découverte parallèle (12 shards)** : `DISCOVERY_BANDS` = 12 bandes contiguës couvrant [1, 250] €. `discovery_bands_for_shard(shard, total_shards)` retourne la bande exacte. Chaque shard écrit `universe_shard_N.json`. `merge_universe.py` fusionne les 12.
+- **Mémoire poubelle** : `TRASH_TTL_BY_REASON` :
+  - 7 jours : `prix_hors_plage`, `spread_trop_eleve`, `liquidite_sous_seuil`, `devise_inconnue`, `devise_non_eur`
+  - 14 jours : `capitalisation_sous_seuil`
+  - 30 jours : `instrument_non_action`, `regularite_volume_sous_seuil`, `default`
+- **Mémoire rejets** : `REJECTION_TTL_HOURS = 30 * 24`, purgée au début de chaque scan. `memoire_rejets_24h.json` = nom historique (TTL 30 j).
+- **Historique** : `2y` initial, delta incrémental ~5 séances, rafraîchissement 3h, fenêtre 740 jours.
+- **Cache TTL** : 48h fondamentaux/actualités. Cache parquet 3h.
+- **Temporisation Yahoo** : 2s minimum, lots de 25 tickers, `YAHOO_MAX_WORKERS=2`.
+- **Retry** : `retry_register` et `retry_is_due` (ancienne file JSON) existent pour compatibilité mais ne sont plus utilisés. Depuis le 2026-12-20, la reprise des historiques en échec passe par la table SQLite `history_retry` (`history_retry_record`, `history_retry_due`, `history_retry_clear`, délai `retry_delay_hours`) et par le second passage `retry_failed_histories` du collecteur.
+- **Univers** : génération réutilisée 30 jours après complétion ; génération incomplète reprend aux tranches non terminées.
+- **Coupe-circuit Yahoo** : 3h, persistant (`yahoo_cooldown.json`).
+- **ATR** : `STOP_ATR_MULTIPLIER = 2.0`, cible `max(target_min_pct, atr_pct * 3)`, stop `max(0.8, atr_pct * stop_atr)`. Ne jamais modifier.
+- **Monte-Carlo** : 5000 simulations, blocs de 5, horizon 30, historique 500 séances, dérive sentiment ±0.0008.
+- **Barrières** : `MIN_WIN_PROBABILITY` (env `MIN_WIN_PROBABILITY`, défaut 0.60), `TAUX_BORNE_BASSE_MIN = 0.40`, `MIN_NET_GAIN_EUR` (env `MIN_NET_GAIN_EUR`, défaut 40.0).
+- **Fiscalité/frais** : prélèvements 19 %, courtage 0,35 %/transaction.
+- **Alertes** : `top_alerts = alerts[:2]`, anti-spam 30 jours.
+- **Actions GitHub** : `checkout@v5`, `setup-python@v6`, `upload-artifact@v5`, `download-artifact@v5`, `github-script@v8`, `cache@v4` (à passer à v5 dès disponibilité).
+
+## 2 bis. Règles métier de référence (source unique)
+
+- L'ISIN n'est pas obligatoire à l'entrée. Déduplication ISIN + nom normalisé (≥ 4 caractères, sans fusionner deux ISIN différents).
+- **Règle 2026-12-20 (ISIN)** : pour tout historique transmis, `resolve_isin_chain` cherche l'ISIN dans l'ordre : fiche Yahoo, registre local, yfinance, Aandelenpagina, référentiel public Twelve Data (sources sans clé uniquement). Un titre dont l'ISIN reste introuvable n'est **jamais exclu** : il reste dans le run avec `isin_missing=true` dans `metadata.json` et l'alerte affiche « ⚠️ Information manquante : ISIN ».
+- **Devise obligatoire EUR** : absente ou non-EUR → trash TTL 7j.
+- **Règle 2026-12-18** : aucune file `a_verifier` ni `a_reessayer`. Données inconnues (prix, liquidité, capitalisation, type) → acceptées avec flag `incomplete=True` + `incomplete_reasons`. Propager au run 2 via `metadata.json`.
+- Seuls les rejets confirmés vont en `trash_memory`.
+- **Règle 2026-12-21 (historique faible)** : un historique de `HISTORIQUE_FAIBLE_MIN_SEANCES` (160 par défaut) à 209 séances n'est plus rejeté. Il est exporté, analysé par le scanner, et l'alerte affiche « ⚠️ Attention historique faible ». La moyenne mobile 200 jours étant indisponible, `trend` vaut False (prudence). En dessous du plancher, le titre reste exclu (la simulation exige 150 rendements). Constantes : `HISTORY_FULL_SESSIONS`=210, `HISTORY_WEAK_MIN_SESSIONS`. Ne jamais remettre un seuil 210 en dur pour rejeter un historique.
+- **Règle 2026-12-20 (reprise)** : un titre dont l'historique échoue est repris titre par titre dans un second passage du même run (`REPRISE_MAX_MINUTES`=30, `REPRISE_MAX_TITRES`=400), puis suivi dans la table `history_retry` (délai 6 h, 12 h, 24 h... plafonné à 72 h, `REPRISE_TENTATIVES_MAX`=8). Les titres sous le plancher d'historique (voir règle 2026-12-21) ne sont pas repris dans le même run. Les raisons d'échec sont comptées dans `history_failure_reasons` du manifest.
+- **Choix A assumé** : `MIN_NET_GAIN_EUR=40.0` et `MIN_WIN_PROBABILITY=0.60` conservés. `near_misses` publiés dans `derniere_execution.json`.
+- **Règle découverte 2026-12-19** : 12 shards parallèles, un par bande de prix. `discover_universe_shard` n'écrit pas en SQLite. `merge_universe.py` applique les mises à jour et fusionne.
+
+## 3. Interdictions absolues
+
+- Ne jamais modifier la structure des dossiers ou renommer un fichier.
+- Ne jamais changer les noms ou signatures des fonctions et classes existantes.
+- Ne jamais réintroduire d'appels réseau Yahoo dans le Run 2.
+- Ne jamais ajouter de bloc `schedule:` dans les workflows GitHub Actions.
+- Ne jamais ajouter de dépendance dans `requirements.txt` sans demande explicite.
+- Ne jamais réintroduire de file `a_verifier` ni de file JSON `a_reessayer` (la reprise passe par la table SQLite `history_retry`).
+- Ne jamais modifier `MIN_NET_GAIN_EUR` (40.0) ni `MIN_WIN_PROBABILITY` (0.60) sans décision explicite.
+- Ne jamais réintroduire les places secondaires allemandes ni les MTF dans `EXCHANGES`.
+- Ne jamais faire écrire les shards de découverte dans SQLite (`persist=False` strict).
+- Ne jamais passer `reset_universe_all` sans `delete_state_files=True` dans le job `reset-universe`.
+
+## 4. Conventions techniques
+
+- Python 3.12, `yfinance==0.2.66`, `pandas`, `numpy`, `requests`, `pytest`, `curl_cffi`.
+- JSON atomique, SQLite WAL.
+- Vérification après modification : `pytest -q .github/workflows/tests`.
+
+## 5. Règles 2.0 (dépôt Pépites 2.0, 2026-12-21)
+
+- **Progression sans commit par lot** : en collecte répartie (état portant `universe_generation_id`), `save_scan_progress` n'écrit plus sur GitHub. Elle écrit le fichier local et la clé `progress:<fichier>` de la table `discovery_state`, et n'est appelée qu'en fin de shard. `PROGRESSION_GITHUB_SYNC=1` rétablit l'envoi GitHub. Ne pas réintroduire d'appel à `save_scan_progress` dans la boucle des lots de `collect_market_data.py`.
+- **Cache Actions** : ne jamais remettre `cache_bourse.sqlite3` dans `actions/cache` (restauration ou sauvegarde). La base SQLite est persistée uniquement par `persist_history.py` sur `history-store-*`. Le cache Actions ne contient que `yahoo_cooldown.json`, `.yfinance_tz_cache/` et `.yfinance_parquet_cache/`.
+- **Cache pip** : `actions/setup-python@v6` doit garder `cache: pip` et `cache-dependency-path: requirements.txt` dans tous les jobs qui installent les dépendances.
+- **Timeout découverte** : `discover-universe` a `timeout-minutes: 90` pour rester au-dessus de `--max-runtime 60`.
+- **Télémétrie d'audit** : `write_telemetry` publie un bloc `audit` (funnel et gain net potentiel avant filtres). Ce bloc est informatif ; il ne modifie aucun seuil.

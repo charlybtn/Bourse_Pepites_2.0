@@ -1,0 +1,440 @@
+name: Bourse Pepites Memoire
+
+on:
+  workflow_dispatch:
+    inputs:
+      reset_universe:
+        description: "Forcer une nouvelle génération d'univers (nouvelle découverte complète)"
+        required: false
+        type: boolean
+        default: false
+      reset_all:
+        description: "Supprimer l'univers, la poubelle et les états de progression (repart de zéro)"
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  actions: read
+
+concurrency:
+  group: bourse-pepites-memoire-${{ github.repository }}
+  cancel-in-progress: false
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Recuperer le depot
+        uses: actions/checkout@v5
+
+      - name: Installer Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Installer les dependances
+        run: pip install -r requirements.txt
+
+      - name: Tests bloquants (règles métier, intégrité, mémoire)
+        run: pytest -q .github/workflows/tests
+
+  reset-universe:
+    needs: tests
+    if: ${{ inputs.reset_all == true }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      SHARD: discovery
+    steps:
+      - name: Recuperer le depot
+        uses: actions/checkout@v5
+
+      - name: Installer Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Installer les dependances
+        run: pip install -r requirements.txt
+
+      - name: Restaurer la base de decouverte permanente
+        run: python persist_history.py restore
+
+      - name: Reset univers (SQLite + fichiers de progression)
+        run: python reset_universe.py --delete-state-files
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+
+      - name: Checkpoint WAL
+        if: always()
+        run: |
+          python - <<'PY'
+          import sqlite3
+          from pathlib import Path
+          db = Path("cache_bourse.sqlite3")
+          if db.exists():
+              try:
+                  conn = sqlite3.connect(db)
+                  conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+                  conn.close()
+                  print("Checkpoint WAL effectue")
+              except Exception as exc:
+                  print(f"Checkpoint WAL ignore : {exc}")
+          PY
+
+      - name: Sauvegarder la base de decouverte apres reset
+        if: success()
+        run: python persist_history.py save
+        env:
+          # Le reset vide volontairement des tables : la garde "moins de 50 % des lignes du snapshot distant"
+          # de persist_history.py doit être levée, uniquement dans ce job.
+          FORCE_SNAPSHOT_SAVE: "1"
+
+      - name: Reset des tables d'univers dans les bases des 12 shards de collecte
+        run: |
+          set -euo pipefail
+          for i in $(seq 0 11); do
+            echo "=== Shard $i ==="
+            rm -f cache_bourse.sqlite3 cache_bourse.sqlite3-wal cache_bourse.sqlite3-shm
+            export SHARD="$i"
+            python persist_history.py restore
+            if [ -f cache_bourse.sqlite3 ]; then
+              python reset_universe.py
+              FORCE_SNAPSHOT_SAVE=1 python persist_history.py save
+            else
+              echo "Aucune base restauree pour le shard $i : rien a reinitialiser."
+            fi
+          done
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+
+  discover-universe:
+    needs: [tests, reset-universe]
+    if: |
+      always() &&
+      needs.tests.result == 'success' &&
+      (needs.reset-universe.result == 'success' || needs.reset-universe.result == 'skipped')
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      max-parallel: 12
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+    env:
+      UNIVERSE_GENERATION_ID: ${{ github.run_id }}
+      SHARD: discovery
+    steps:
+      - name: Recuperer le depot
+        uses: actions/checkout@v5
+
+      - name: Restaurer le cache boursier
+        if: ${{ inputs.reset_all != true }}
+        uses: actions/cache@v4
+        with:
+          # Règle 2.0 : la base SQLite n'est plus mise en cache ici ; elle est persistée
+          # uniquement sur la branche history-store-discovery (persist_history.py).
+          path: |
+            yahoo_cooldown.json
+            .yfinance_tz_cache/
+          key: bourse-cache-discovery-${{ runner.os }}-${{ github.ref_name }}-${{ github.run_id }}
+          restore-keys: |
+            bourse-cache-discovery-${{ runner.os }}-${{ github.ref_name }}-
+            bourse-cache-discovery-${{ runner.os }}-
+
+      - name: Installer Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Installer les dependances
+        run: pip install -r requirements.txt
+
+      - name: Restaurer la base de decouverte permanente
+        run: python persist_history.py restore
+
+      - name: Decouvrir la bande shard ${{ matrix.shard }}/12
+        run: |
+          args=()
+          if [ "$RESET_UNIVERSE" = "true" ]; then
+            args+=(--reset-universe)
+          fi
+          python collect_market_data.py --discover-only --output-dir universe_data --max-runtime 60 --shard ${{ matrix.shard }} --total-shards 12 "${args[@]}"
+        env:
+          RESET_UNIVERSE: ${{ inputs.reset_universe || 'false' }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          SCREENER_WORKERS: "1"
+          YAHOO_INTERVALLE_MIN_SECONDES: "2"
+          YAHOO_MAX_WORKERS: "2"
+          PRIX_MIN: "1"
+          PRIX_MAX: "250"
+          CAPITALISATION_MIN_EUR: "20000000"
+          SPREAD_MAX_PCT: "2.0"
+          PRE_FILTRE_VALEUR_JOUR_MIN: "5000"
+          VALEUR_JOUR_MIN: "5000"
+
+      - name: Publier le shard de decouverte ${{ matrix.shard }}
+        uses: actions/upload-artifact@v5
+        with:
+          name: bourse-pepites-universe-shard-${{ matrix.shard }}
+          path: universe_data/
+          if-no-files-found: error
+          retention-days: 7
+
+  merge-universe:
+    needs: discover-universe
+    if: |
+      always() &&
+      needs.discover-universe.result != 'skipped'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      SHARD: discovery
+    steps:
+      - name: Recuperer le depot
+        uses: actions/checkout@v5
+
+      - name: Installer Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Installer les dependances
+        run: pip install -r requirements.txt
+
+      - name: Telecharger les 12 shards de decouverte
+        uses: actions/download-artifact@v5
+        with:
+          pattern: bourse-pepites-universe-shard-*
+          path: universe_data_shards
+          merge-multiple: true
+
+      - name: Restaurer la base de decouverte permanente
+        run: python persist_history.py restore
+
+      - name: Fusionner les shards de decouverte
+        run: python merge_universe.py merge --shards-dir universe_data_shards --output-dir universe_data --expected 12
+
+      - name: Verifier l'artefact d'univers fusionne
+        run: |
+          python - <<'PY'
+          import json
+          import agents_bourse as bp
+          universe = bp.read_universe_file("universe_data/universe.json")
+          summary = json.loads(open("universe_data/universe_manifest.json", encoding="utf-8").read())
+          print({k: summary.get(k) for k in ("generation_id", "discovery_status", "shards_received", "shards_missing", "candidates_count", "incomplete_count", "duplicate_isin", "duplicate_name")})
+          assert universe["discovery_status"] in {"complete", "incomplete"}
+          PY
+
+      - name: Checkpoint WAL avant sauvegarde permanente
+        if: always()
+        run: |
+          python - <<'PY'
+          import sqlite3
+          from pathlib import Path
+          db = Path("cache_bourse.sqlite3")
+          if db.exists():
+              try:
+                  conn = sqlite3.connect(db)
+                  conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+                  conn.close()
+                  print("Checkpoint WAL effectue")
+              except Exception as exc:
+                  print(f"Checkpoint WAL ignore : {exc}")
+          PY
+
+      - name: Sauvegarder la base de decouverte fusionnee
+        if: success()
+        run: python persist_history.py save
+
+      - name: Publier l'univers commun
+        uses: actions/upload-artifact@v5
+        with:
+          name: bourse-pepites-universe
+          path: universe_data/
+          if-no-files-found: error
+          retention-days: 7
+
+  collect:
+    needs: merge-universe
+    if: |
+      always() &&
+      needs.merge-universe.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 185
+    strategy:
+      fail-fast: false
+      max-parallel: 12
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+    env:
+      SHARD: ${{ matrix.shard }}
+    steps:
+      - name: Recuperer le depot
+        uses: actions/checkout@v5
+
+      - name: Restaurer le cache boursier
+        if: ${{ inputs.reset_all != true }}
+        uses: actions/cache@v4
+        with:
+          # Règle 2.0 : la base SQLite n'est plus mise en cache ici ; elle est persistée
+          # uniquement sur la branche history-store-${{ matrix.shard }} (persist_history.py).
+          path: |
+            yahoo_cooldown.json
+            .yfinance_tz_cache/
+            .yfinance_parquet_cache/
+          key: bourse-cache-shard${{ matrix.shard }}-${{ runner.os }}-${{ github.ref_name }}-${{ github.run_id }}
+          restore-keys: |
+            bourse-cache-shard${{ matrix.shard }}-${{ runner.os }}-${{ github.ref_name }}-
+            bourse-cache-shard${{ matrix.shard }}-${{ runner.os }}-
+
+      - name: Installer Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Restaurer la base historique permanente
+        run: python persist_history.py restore
+
+      - name: Telecharger l'univers commun
+        uses: actions/download-artifact@v5
+        with:
+          name: bourse-pepites-universe
+          path: universe_data
+
+      - name: Installer les dependances
+        run: pip install -r requirements.txt
+
+      - name: Verifier le moteur HTTP Yahoo utilise par yfinance
+        run: python -c "import yfinance, curl_cffi; print('yfinance', yfinance.__version__, '| curl_cffi disponible')"
+
+      - name: Collecter (shard ${{ matrix.shard }}/12)
+        run: python collect_market_data.py --output-dir pipeline_data --max-runtime 170 --shard ${{ matrix.shard }} --total-shards 12 --universe-file universe_data/universe.json
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          CACHE_TTL_HEURES: "48"
+          DUREE_MAX_MINUTES: "170"
+          SCREENER_WORKERS: "1"
+          TAILLE_LOT_TELECHARGEMENT: "25"
+          YAHOO_INTERVALLE_MIN_SECONDES: "2"
+          YAHOO_MAX_WORKERS: "2"
+          PARQUET_CACHE_TTL_HOURS: "3"
+          PRIX_MIN: "1"
+          PRIX_MAX: "250"
+          CAPITALISATION_MIN_EUR: "20000000"
+          SPREAD_MAX_PCT: "2.0"
+          SEANCES_AVEC_VOLUME_MIN: "0.90"
+          PRE_FILTRE_VALEUR_JOUR_MIN: "5000"
+          VALEUR_JOUR_MIN: "5000"
+          HISTORY_REFRESH_HOURS: "3"
+          VERIFICATION_MAX_PAR_RUN: "2000"
+
+      - name: Checkpoint WAL avant sauvegarde permanente
+        if: always()
+        run: |
+          python - <<'PY'
+          import sqlite3
+          from pathlib import Path
+          db = Path("cache_bourse.sqlite3")
+          if db.exists():
+              try:
+                  conn = sqlite3.connect(db)
+                  conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+                  conn.close()
+                  print("Checkpoint WAL effectue")
+              except Exception as exc:
+                  print(f"Checkpoint WAL ignore : {exc}")
+          PY
+
+      - name: Sauvegarder la base historique permanente
+        if: always()
+        run: python persist_history.py save
+
+      - name: Sauvegarder le cache boursier shard ${{ matrix.shard }}
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          # Règle 2.0 : la base SQLite n'est pas dupliquée dans le cache Actions.
+          path: |
+            yahoo_cooldown.json
+            .yfinance_tz_cache/
+            .yfinance_parquet_cache/
+          key: bourse-cache-shard${{ matrix.shard }}-${{ runner.os }}-${{ github.ref_name }}-${{ github.run_id }}
+
+      - name: Verifier l'export shard ${{ matrix.shard }}
+        if: always() && hashFiles('pipeline_data/manifest.json') != ''
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          root = Path("pipeline_data")
+          manifest = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
+          primary = list((root / "histories").glob("*.csv.gz"))
+          secondary = list((root / "histories_secondary").glob("*.csv.gz"))
+          assert len(primary) == int(manifest.get("histories_available", -1)), "Comptage incoherent"
+          assert not secondary, "Aucun historique secondaire ne doit etre transmis"
+          print(f"Shard OK : {len(primary)} historiques")
+          PY
+
+      - name: Publier shard ${{ matrix.shard }}
+        if: always() && hashFiles('pipeline_data/manifest.json') != ''
+        uses: actions/upload-artifact@v5
+        with:
+          name: bourse-pepites-shard-${{ matrix.shard }}
+          path: pipeline_data/
+          if-no-files-found: error
+          retention-days: 7
+
+  merge:
+    needs: collect
+    if: always() && needs.collect.result != 'skipped'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Recuperer le depot
+        uses: actions/checkout@v5
+
+      - name: Installer Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Telecharger les 12 shards
+        uses: actions/download-artifact@v5
+        with:
+          pattern: bourse-pepites-shard-*
+          path: shards
+          merge-multiple: false
+
+      - name: Fusionner les shards (compteurs, provenance, deduplication ISIN)
+        run: python merge_shards.py merge --shards-root shards --out pipeline_data --expected 12
+
+      - name: Verifier l'artefact fusionne
+        run: python merge_shards.py verify --dir pipeline_data
+
+      - name: Publier l'artefact fusionne
+        uses: actions/upload-artifact@v5
+        with:
+          name: bourse-pepites-market-data
+          path: pipeline_data/
+          if-no-files-found: error
+          retention-days: 7

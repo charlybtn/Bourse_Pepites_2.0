@@ -1,0 +1,159 @@
+Bourse Pépites — Chasseur de Pépites
+Screener indicatif d'actions européennes. Aucun ordre n'est passé automatiquement et aucun rendement n'est garanti.
+
+## Version 2.0 — dépôt Pépites 2.0 (2026-12-21)
+
+Nouveau départ sur un dépôt neuf, sans l'historique Git de l'ancien dépôt. Trois changements seulement :
+
+1. **Plus de commit de progression à chaque lot.** En collecte répartie (12 shards), `save_scan_progress` n'envoie plus `etat_scan_progression_shardN.json` à l'API GitHub après chaque lot de 25 titres. La progression est écrite dans le fichier local du runner et dans la table `discovery_state` de la base du shard, déjà persistée sur `history-store-N`. Elle est enregistrée une seule fois en fin de shard. En mode mono (legacy), le comportement GitHub est conservé. `PROGRESSION_GITHUB_SYNC=1` rétablit l'ancien envoi.
+2. **Cache Actions allégé et cache pip.** Le cache Actions ne contient plus `cache_bourse.sqlite3` : la base est persistée uniquement sur les branches `history-store-*`. Le cache Actions garde `yahoo_cooldown.json`, `.yfinance_tz_cache/` et `.yfinance_parquet_cache/`. `cache: pip` est activé dans tous les jobs qui installent les dépendances. Le timeout de `discover-universe` passe à 90 minutes pour couvrir son `--max-runtime 60` (il était à 30 minutes).
+3. **Télémétrie d'audit du funnel.** `derniere_execution.json` contient un bloc `audit` : compteurs du funnel (`below_technical_score`, `below_probability_or_lower_bound`, `passed_probability`, `below_min_net_gain`, etc.) et statistiques du gain net potentiel (`min`, `median`, `max`, nombre de titres qui atteignent `min_net_gain_required`). Aucun seuil n'est modifié.
+
+Les fichiers d'état (`etat_scan_progression_shard*.json`, `memoire_rejets_24h.json`, `memoire_alertes.json`, `derniere_execution.json`, `suivi.json`) partent de valeurs vides dans ce nouveau dépôt.
+
+## Architecture des exécutions
+
+`.github/workflows/bourse-pepites-memoire.yml` : run 1, déclenché manuellement ou par Cronjob.org via `workflow_dispatch`. Aucun `schedule` GitHub Actions. Il collecte les données et publie `bourse-pepites-market-data`.
+
+L'architecture du run 1 comporte :
+
+1. **tests** bloquants (`pytest -q .github/workflows/tests`) ;
+2. **reset-universe** conditionnel (input `reset_all=true`) : efface la poubelle, la découverte, la progression et les fichiers `etat_scan_progression_shard*.json` — voir section « Reset univers » ;
+3. **discover-universe** en **12 shards parallèles** : chaque shard interroge le screener Yahoo sur une bande de prix contiguë couvrant [1, 250] €. Aucune écriture SQLite côté shard : les mises à jour `trash`, `isin`, `isin_lookup` sont sérialisées dans `universe_shard_N.json` ;
+4. **merge-universe** (`merge_universe.py`) : fusionne les 12 `universe_shard_N.json`, applique les mises à jour SQLite, déduplique par ISIN puis par nom normalisé, écrit `universe.json` unique ;
+5. **collect** en **12 shards** : chaque shard consomme exactement `universe.json` (jamais de screener), filtre les tickers par hash MD5 et collecte historiques, fondamentaux, actualités ;
+6. **merge** (`merge_shards.py`) : fusionne les 12 artefacts de collecte en un seul `bourse-pepites-market-data`.
+
+Si l'artefact d'univers est absent ou invalide, les shards de collecte échouent sans découverte de secours.
+
+`.github/workflows/bourse-pepites.yml` : run 2, déclenché automatiquement à la fin du run 1 ou manuellement. Il analyse exclusivement l'artefact du run mémoire en mode offline. Le run 2 ne doit effectuer aucun appel Yahoo ni autre appel de données de marché. Les mises à jour du suivi utilisent l'artefact offline. Le run 1 est limité à 170 minutes par shard (timeout du job : 185 minutes). Le run 2 utilise les historiques disponibles, même si la collecte est partielle, à condition qu'au moins un historique prioritaire exploitable soit présent. Le scanner est limité à 300 minutes.
+
+## Découverte en 12 shards (bandes de prix)
+
+Les 12 bandes sont contiguës et couvrent [1, 250] € :
+
+- 0 : [1, 2[   1 : [2, 3[   2 : [3, 5[
+- 3 : [5, 8[   4 : [8, 12[  5 : [12, 18[
+- 6 : [18, 25[ 7 : [25, 35[ 8 : [35, 50[
+- 9 : [50, 75[ 10 : [75, 120[ 11 : [120, 250]
+
+Chaque shard écrit `universe_data/universe_shard_N.json` et `universe_manifest_shard_N.json`. Le merge (`merge_universe.py`) :
+
+- vérifie l'unicité de `generation_id` (les 12 shards partagent `${{ github.run_id }}`) ;
+- applique `trash_updates`, `isin_updates`, `isin_lookup_updates` en SQLite dans la base `history-store-discovery` (restaurée avant, sauvegardée après par le workflow) ;
+- déduplique candidats + symbols + incomplete_symbols (ISIN connu, sinon nom normalisé ≥ 4 caractères sans fusionner deux ISIN différents) ;
+- somme les compteurs `diagnostics` ;
+- écrit `universe.json` avec `discovery_status = complete` uniquement si les 12 shards sont présents et tous complets ; sinon `incomplete` avec `shards_missing`.
+
+En mode mono (legacy, `total_shards=1`), le comportement d'origine est conservé (une seule passe, 6 bandes classiques).
+
+## Règle 2026-12-18 : aucune file de vérification ni file JSON de reprise
+
+Il n'existe plus de file `a_verifier` ni de file JSON `a_reessayer`. Les deux sont vidées en permanence par `save_scan_progress` et ne sont jamais alimentées.
+
+Un titre dont les données sont incomplètes au screener (liquidité, capitalisation, prix inconnus, type inconnu) est **accepté** dans l'univers avec un flag `incomplete=True` et la liste des raisons dans `incomplete_reasons`. Le flag est propagé jusqu'au run 2 via `metadata.json` (champs `incomplete` et `incomplete_reasons` par titre). Il est traité comme les autres par le run 1 (téléchargement d'historique, fondamentaux, actualités) et par le run 2 (analyse offline).
+
+Seuls les rejets confirmés vont en `trash_memory` : **devise absente ou non-EUR**, type explicitement non-EQUITY, prix explicitement hors plage, liquidité explicitement sous seuil, capitalisation explicitement sous seuil, spread explicitement trop élevé.
+
+La reprise des historiques en échec est décrite dans la section « Règle 2026-12-20 » ci-dessous.
+
+## Règle 2026-12-20 : reprise persistante, ISIN élargi, diagnostics
+
+**Reprise des historiques.** Un titre dont l'historique échoue est repris titre par titre dans un second passage du même run (30 minutes et 400 titres au maximum : `REPRISE_MAX_MINUTES`, `REPRISE_MAX_TITRES`). Il est ensuite suivi dans la table SQLite `history_retry` de la base du shard (délai de 6 h, 12 h, 24 h, plafonné à 72 h, 8 tentatives : `REPRISE_TENTATIVES_MAX`). Un arrêt technique (délai ou coupe-circuit Yahoo) ne compte pas comme tentative. Les titres sous le plancher d'historique ne sont pas repris dans le même run. `REPRISE_ACTIVEE=0` désactive le second passage.
+
+**Historique faible (règle 2026-12-21).** Un titre de 160 à 209 séances (au lieu de 210 minimum) n'est plus rejeté : il est exporté, analysé, et l'alerte Telegram affiche « ⚠️ Attention historique faible : N séances ». La moyenne mobile 200 jours étant indisponible, le critère de tendance n'est pas accordé, ce qui rend le score plus prudent. En dessous de 160 séances, le titre reste exclu, car la simulation exige 150 rendements. Le plancher se règle avec `HISTORIQUE_FAIBLE_MIN_SEANCES` (minimum 60). Les échecs sous le plancher sont comptés par tranche dans `history_failure_reasons` (`historique_tres_court_moins_60`, `historique_tres_court_60_a_plancher`), et `weak_history_exported` donne le nombre d'historiques faibles transmis.
+
+**ISIN.** Pour chaque historique transmis, l'ISIN est cherché dans l'ordre : fiche Yahoo, registre local, yfinance, Aandelenpagina, référentiel public Twelve Data (sans clé ; abandonné pour le run s'il exige une clé ou après 3 refus ; 200 requêtes au maximum par run, `TWELVEDATA_MAX_PAR_RUN` ; `TWELVEDATA_REFERENTIEL=0` le désactive). Un échec est mémorisé 24 h. **Un titre sans ISIN reste dans le run** : `metadata.json` porte `isin_missing=true` et l'alerte Telegram affiche « ⚠️ Information manquante : ISIN ».
+
+**Diagnostics.** Le manifest contient `history_failure_reasons` (lot_vide_ou_erreur, absent_reponse_yahoo, historique_court, erreur_lecture, split_echec, arret_circuit_ou_delai), `history_retry_attempted`, `history_retry_recovered`, `history_retry_pending`, `isin_stats` et `isin_missing_exported`. Le manifest fusionné les additionne.
+
+Les files `a_verifier` et JSON `a_reessayer` restent supprimées.
+
+## Univers et préfiltrage
+
+Actions ordinaires en **EUR obligatoire** sur les **13 places principales** :
+
+`PAR` (Paris), `AMS` (Amsterdam), `BRU` (Bruxelles), `LIS` (Lisbonne), `MIL` (Milan), `MCE` (Madrid), `LSE` (Londres), `HEL` (Helsinki), `VIE` (Vienne), `ISE` (Dublin), `ATH` (Athènes), `FRA` (Francfort), `GER` (Xetra).
+
+Les places secondaires allemandes (`BER`, `DUS`, `HAM`, `MUN`, `STU`) et les MTF (`TAL`, `AQS`, `IOB`, `LIT`, `RIS`) sont retirées : elles ramenaient des dizaines de milliers de cotations sans historique exploitable et saturaient la découverte.
+
+- Prix : 1 € à 250 €.
+- Valeur quotidienne moyenne échangée : au moins 5 000 €.
+- Capitalisation minimale : 20 M€.
+- Spread maximal : 2 %.
+- **Devise obligatoire EUR** : absente → `devise_inconnue` (TTL 7 j) ; non-EUR → `devise_non_eur` (TTL 7 j). Une devise inconnue n'est **jamais** acceptée en `incomplete`.
+- Si le spread est inconnu, le titre est promu avec un flag `incomplete`. Un spread connu supérieur à 2 % est rejeté.
+- Régularité du volume : 90 % des 60 dernières séances.
+- ISIN facultatif : validé par format et clé lorsqu'il existe, sans bloquer le titre s'il est absent.
+- Déduplication : d'abord par ISIN quand il est connu ; sinon par nom normalisé (`longName`/`shortName`, ≥ 4 caractères) quand au moins l'un des deux n'a pas d'ISIN ou que les ISIN sont identiques. Ne fusionne jamais deux ISIN différents avec le même nom. Le titre gardé est celui avec le meilleur rang (`isPrimaryListing`, `daily_value`, `market_cap`).
+- Aucun nouveau filtre ATR. Les règles ATR existantes sont conservées.
+
+Yahoo Finance reste prioritaire. Si l'ISIN manque dans le screener Yahoo, le programme interroge l'API publique Aandelenpagina, sans clé, limitée à 100 requêtes/minute/IP. Seule une correspondance non ambiguë ticker/place est acceptée.
+
+Les titres rejetés par un filtre déterministe sont enregistrés dans `trash_memory`. TTL différencié par raison :
+
+- 7 jours : `prix_hors_plage`, `spread_trop_eleve`, `liquidite_sous_seuil`, `devise_inconnue`, `devise_non_eur` ;
+- 14 jours : `capitalisation_sous_seuil` ;
+- 30 jours : `instrument_non_action`, `regularite_volume_sous_seuil`, `default`.
+
+## Reset univers (« supprime univers »)
+
+Le workflow du run 1 expose deux inputs :
+
+- `reset_universe=true` : force une nouvelle génération d'univers (le curseur repart de zéro, la découverte n'est pas réutilisée) ;
+- `reset_all=true` : **repart de zéro** — efface la poubelle (`trash_memory`), l'appartenance (`universe_membership`), le cache de lookup ISIN (`isin_lookup_cache`), l'état de découverte (`discovery_state`), et supprime tous les fichiers `etat_scan_progression_shard0..11.json` (local et GitHub via API DELETE) ainsi que `memoire_rejets_24h.json`. **Conserve** `histories`, `fundamentals`, `news`, `isin_registry` (cache précieux). Un job `reset-universe` dédié s'exécute avant `discover-universe`.
+
+Utilité : après une modification de code (filtre, exchange, seuil), un seul clic sur `reset_all=true` remet l'univers à zéro sans perdre les historiques déjà téléchargés.
+
+## Historique et sources de données
+
+Premier historique : 2 ans. Mise à jour incrémentale : delta récent avec recouvrement d'environ cinq séances. Rafraîchissement cible : toutes les 3 heures. Les historiques sont conservés dans SQLite sur une fenêtre glissante d'environ 740 jours et exportés cumulativement ; ils ne sont pas supprimés au bout de 48 heures. Le TTL de 48 heures concerne les fondamentaux et les actualités.
+
+Yahoo Finance est toujours interrogé en premier. Si les actualités Yahoo sont absentes, GDELT DOC 2.0 est essayé avec cache et temporisation. GDELT couvre une fenêtre glissante de trois mois. Les données complémentaires gardent leur provenance.
+
+## Stockage permanent
+
+`persist_history.py` restaure et sauvegarde `cache_bourse.sqlite3` sur des branches GitHub dédiées (`history-store-0` à `history-store-11` pour chaque shard de collecte, `history-store-discovery` pour la découverte et le merge-universe). La branche est remplacée par un snapshot racine à chaque run. Depuis la version 2.0, la base SQLite n'est plus dupliquée dans le cache Actions ; seuls `yahoo_cooldown.json`, `.yfinance_tz_cache/` et `.yfinance_parquet_cache/` y restent. La base est compressée puis segmentée en fragments de 90 Mio maximum. Le script vérifie `PRAGMA integrity_check` et refuse un snapshot compressé supérieur à 500 Mio.
+
+Restauration : une branche absente autorise un premier cycle ; toute erreur Git, réseau ou d'authentification arrête le job et interdit la sauvegarde qui suivrait. La base locale ou distante est choisie par intégrité, puis complétude (lignes des tables essentielles), puis fraîcheur, avec fusion transactionnelle des lignes manquantes. Sauvegarde : snapshot construit en espace temporaire, intégrité SQLite, archive gzip, fragments et sommes de contrôle vérifiés avant publication ; le snapshot distant précédent reste intact tant que la nouvelle référence n'est pas publiée et confirmée. Une base locale de moins de 50 % du snapshot distant est refusée (`FORCE_SNAPSHOT_SAVE=1` pour forcer).
+
+La sauvegarde permanente nécessite : `contents: write` dans le workflow (déjà déclaré) ; dans GitHub, Settings → Actions → General → Workflow permissions : Read and write permissions ; aucune règle de branche ne doit bloquer la création/mise à jour des branches `history-store-*`.
+
+## Limitation Yahoo
+
+2 s minimum entre appels par processus, 2 threads yfinance par défaut (`YAHOO_MAX_WORKERS`), lots de 25 titres, coupe-circuit de 3 h. Les compteurs d'appels, de pauses et d'attente sont publiés dans les manifests.
+
+## Tableau de bord
+
+`index.html` conserve la courbe blanche du cours réel. Une seconde courbe montre la trajectoire entre le prix d'entrée et le prix cible sur l'horizon prévu. Sa couleur est recalculée à chaque actualisation à partir de la probabilité de réussite issue des simulations Monte-Carlo : verte si au moins 50 % des trajectoires simulées atteignent la cible, rouge en dessous.
+
+## Reset de l'univers (`reset_all`)
+
+Le job `reset-universe` vide `trash_memory`, `universe_membership`, `isin_lookup_cache` et `discovery_state` dans la base de découverte **et** dans les 12 bases `history-store-0` à `history-store-11`, puis supprime les fichiers de progression. Ce vidage fait chuter le nombre de lignes sous 50 % du snapshot distant : `persist_history.py save` le refuserait. Le job positionne donc `FORCE_SNAPSHOT_SAVE=1`, uniquement pour ses propres sauvegardes. Les jobs `discover-universe` et `collect` ne restaurent pas le cache Actions quand `reset_all=true`, sinon les anciennes lignes réapparaîtraient à la restauration.
+
+## Cible de gain
+
+`CIBLE_MAX_PCT` vaut 0 par défaut : la cible n'est pas fixe, elle est dérivée de l'ATR (`max(target_min_pct, atr_pct * 3)`). Une valeur supérieure à 0 impose une cible fixe en pourcentage.
+
+## Mémoire des rejets
+
+`memoire_rejets_24h.json` (nom historique) a un TTL de 30 jours (`REJECTION_TTL_HOURS`). Le scanner l'écrit à chaque run mais ne la relit pas pour ignorer des titres : elle sert de journal de diagnostic.
+
+## Paramètres de risque conservés (choix A assumé, 2026-12-18)
+
+Le funnel final de sélection n'est pas assoupli. Barrières en place : probabilité minimale de réussite de 60 % (`MIN_WIN_PROBABILITY`, exposée en variable d'environnement, valeur par défaut 0.60), borne basse statistique minimale de 40 %, gain net minimal de 40 € (`MIN_NET_GAIN_EUR`, exposée en variable d'environnement, valeur par défaut 40.0). Le taux de prélèvements est de 19 % et les frais modélisés de courtage de 0,35 % par transaction. L'analyse est indicative uniquement.
+
+**Choix A assumé** : les seuils de 40 € de gain net après impôts et taxes et de 60 % de probabilité sont conservés. Le système est conçu comme un détecteur d'événements rares. Des runs sans alerte sont le comportement attendu. Les `near_misses` (10 titres les plus proches du seuil, avec raison `probability` ou `net_gain`) sont publiés dans `derniere_execution.json` pour diagnostic. Le bloc `audit` (version 2.0) donne aussi le gain net potentiel atteignable avec la cible dérivée de l'ATR, avant filtres, pour vérifier si le seuil de 40 € est structurellement atteignable avec un budget de 250 €.
+
+## Versions d'actions GitHub (Node.js 24)
+
+- `actions/checkout@v5`
+- `actions/setup-python@v6`
+- `actions/upload-artifact@v5`
+- `actions/download-artifact@v5`
+- `actions/github-script@v8` (workflow run 2)
+- `actions/cache@v4` (à passer à v5 dès que disponible — vérifier sur https://github.com/actions/cache/releases)
+
+## Première mise en service après remplacement des fichiers
+
+Vérifier les permissions Actions indiquées dans « Stockage permanent ». Pour un premier run ou après une modification des préfiltres, activer `reset_all=true` pour repartir proprement de zéro. Attendre la fin du run 1 : le run 2 se déclenchera automatiquement si l'artefact contient des historiques prioritaires. Configurer Cronjob.org pour appeler le workflow mémoire toutes les 3 heures en semaine. Ne pas ajouter de `schedule` GitHub Actions.
