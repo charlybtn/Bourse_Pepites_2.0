@@ -1,5 +1,12 @@
 # CHANGELOG — Bourse Pépites
 
+## [2026-12-22 nuit] — Suppression de 4 filtres
+
+- **Filtres supprimés, sans remplacement** : capitalisation < 20 M€ (`Config.min_market_cap`, `CAPITALISATION_MIN_EUR` dans le workflow, raison `capitalisation_sous_seuil`), type non action (`quoteType` non EQUITY, raison `instrument_non_action`), spread inconnu promu en `incomplete` (`spread_inconnu`, compteur `spread_unknown_promoted`), filtre PEA (`Config.pea_filter`, `FILTRE_PEA`, `PEA_COUNTRIES`, `pea_eligible`, raison `not_pea`).
+- **Poubelle** : `_active_trash_tickers` supprime les anciennes entrées `capitalisation_sous_seuil` et `instrument_non_action` pour que ces titres soient réévalués. Leurs TTL sont retirés de `TRASH_TTL_BY_REASON`.
+- **Diagnostics** : `rejected_market_cap`, `rejected_type` et `spread_unknown_promoted` retirés du screener ; clés manifest `screener_rejected_type` et `screener_spread_unknown_promoted` retirées. La capitalisation inconnue et le type inconnu restent des flags `incomplete` informatifs. Euronext n'ajoute plus `spread_inconnu`.
+- **Tests** : `pytest -q .github/workflows/tests` → 173 tests réussis.
+
 ## [2026-12-22 soir] — Découverte plus complète, reprise des bandes, source Euronext
 
 - **Reprise des bandes en échec** : chaque bande de découverte terminée est enregistrée dans la table `discovery_state` (clé `band:<low>-<high>`, âge max `DECOUVERTE_BANDE_CACHE_JOURS` = 7 j). Si un shard manque ou si une bande est incomplète (coupe-circuit Yahoo, délai), `merge_universe.py` la complète avec le dernier résultat complet de la bande. Champs `recovered_bands` et `recovered_symbols` dans `universe.json` et `universe_manifest.json`. Le cache est vidé par `reset_universe_all`.

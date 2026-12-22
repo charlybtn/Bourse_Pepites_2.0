@@ -390,9 +390,7 @@ TRASH_TTL_BY_REASON = {
     "liquidite_sous_seuil": 7 * 86400,
     "devise_inconnue": 7 * 86400,
     "devise_non_eur": 7 * 86400,
-    "capitalisation_sous_seuil": 14 * 86400,
     "instrument_non_action_ou_devise_non_eur": 30 * 86400,
-    "instrument_non_action": 30 * 86400,
     "regularite_volume_sous_seuil": 30 * 86400,
     "default": 30 * 86400,
 }
@@ -424,6 +422,8 @@ def _active_trash_tickers():
     try:
         now_ts = time.time()
         conn.execute("DELETE FROM trash_memory WHERE expires_at <= ?", (now_ts,))
+        # Filtres supprimés le 2026-12-22 (capitalisation, type non action) : les anciens rejets sont libérés.
+        conn.execute("DELETE FROM trash_memory WHERE reason IN ('capitalisation_sous_seuil', 'instrument_non_action')")
         conn.commit()
         return {str(row[0]).upper() for row in conn.execute("SELECT ticker FROM trash_memory WHERE expires_at > ?", (now_ts,))}
     finally:
@@ -597,7 +597,6 @@ class Config:
     score_min: int = env_int("SCORE_MIN", 50, 0)
     min_daily_value: float = env_float("VALEUR_JOUR_MIN", 5000, 0)
     prefilter_daily_value: float = env_float("PRE_FILTRE_VALEUR_JOUR_MIN", 5000, 0)
-    min_market_cap: float = env_float("CAPITALISATION_MIN_EUR", 20000000, 0)
     max_spread_pct: float = env_float("SPREAD_MAX_PCT", 2.0, 0)
     min_active_volume_ratio: float = env_float("SEANCES_AVEC_VOLUME_MIN", 0.90, 0)
     min_volume_ratio: float = env_float("VOLUME_RATIO_MIN", 1.5, 0)
@@ -619,7 +618,6 @@ class Config:
     anti_spam_days: int = env_int("DELAI_ANTI_SPAM_JOURS", 30, 0)
     commission_rate: float = env_float("FRAIS_POURCENT", 0.35, 0) / 100
     tax_rate: float = env_float("TAUX_PRELEVEMENTS", 0.19, 0)
-    pea_filter: bool = env_bool("FILTRE_PEA", False)
     max_alerts: int = env_int("MAX_ALERTES_PAR_RUN", 20, 1)
     min_net_gain_eur: float = env_float("MIN_NET_GAIN_EUR", 40.0, 0)
     min_win_probability: float = env_float("MIN_WIN_PROBABILITY", 0.60, 0)
@@ -641,8 +639,6 @@ DISCOVERY_BANDS = [
     (18.0, 25.0), (25.0, 35.0), (35.0, 50.0),
     (50.0, 75.0), (75.0, 120.0), (120.0, 250.0),
 ]
-
-PEA_COUNTRIES = {"france", "germany", "netherlands", "italy", "spain", "belgium", "portugal", "ireland", "luxembourg", "finland", "austria", "greece", "sweden", "denmark", "poland", "czech republic", "czechia", "hungary", "romania", "bulgaria", "croatia", "slovakia", "slovenia", "estonia", "latvia", "lithuania", "malta", "cyprus", "norway", "iceland", "liechtenstein"}
 
 def atomic_json(path, data):
     if DRY_RUN:
@@ -1104,14 +1100,6 @@ def combine_score(tech, fund):
         return min(tech, 60)
     return int(0.7 * tech + 0.3 * fund)
 
-def pea_eligible(info):
-    if not CFG.pea_filter:
-        return True
-    country = (info.get("country") or "").strip().lower()
-    if not country:
-        return True
-    return country in PEA_COUNTRIES
-
 POSITIVE_NEWS = {"upgrade", "upgraded", "raises guidance", "record revenue", "record profit", "beats estimates", "beat estimates", "contract win", "new contract", "approval", "approved", "partnership", "acquisition", "buyback", "dividend increase", "hausse", "relèvement", "relève", "contrat", "gagne", "approbation", "bénéfice record", "résultats supérieurs", "croissance", "partenariat"}
 NEGATIVE_NEWS = {"downgrade", "downgraded", "cuts guidance", "misses estimates", "missed estimates", "profit warning", "warning", "investigation", "lawsuit", "fine", "recall", "bankruptcy", "default", "debt restructuring", "dilution", "layoffs", "baisse", "abaissement", "avertissement", "enquête", "amende", "rappel", "faillite", "défaut", "perte", "retrait", "licenciement"}
 
@@ -1415,10 +1403,11 @@ def screener(bands=None, persist=True):
     """
     Screener.
     - Devise absente ou non-EUR : trash (devise_inconnue / devise_non_eur, TTL 7j)
-    - Type explicitement non-EQUITY : trash
+    - Prix, liquidité, spread explicitement hors seuils : trash
     - Type absent : incomplete (type_inconnu)
-    - Prix, liquidité, capitalisation, spread inconnus : incomplete
-    - Valeurs explicitement hors seuils : trash
+    - Prix, liquidité, capitalisation inconnus : incomplete
+    - Spread inconnu : accepté tel quel, sans flag incomplete (filtre supprimé le 2026-12-22)
+    - Capitalisation et type non action : plus de filtre (supprimés le 2026-12-22)
 
     Paramètre `persist` :
     - True (défaut, mode mono / collect) : écrit trash/isin/isin_lookup dans SQLite.
@@ -1440,7 +1429,7 @@ def screener(bands=None, persist=True):
     trash_updates = {}
     isin_updates = {}
     isin_lookup_updates = {}
-    diagnostics = {"received": 0, "trash_skipped": 0, "rejected_price": 0, "rejected_liquidity": 0, "unknown_liquidity": 0, "rejected_market_cap": 0, "unknown_market_cap": 0, "rejected_spread": 0, "unknown_spread": 0, "rejected_currency_unknown": 0, "rejected_currency": 0, "rejected_type": 0, "unknown_type": 0, "missing_isin": 0, "confirmed_missing_isin": 0, "unknown_isin": 0, "duplicate_isin": 0, "duplicate_name": 0, "spread_unknown_promoted": 0, "liquidity_unknown_promoted": 0, "incomplete_accepted": 0, "eodprice_received": 0, "eodprice_added": 0}
+    diagnostics = {"received": 0, "trash_skipped": 0, "rejected_price": 0, "rejected_liquidity": 0, "unknown_liquidity": 0, "unknown_market_cap": 0, "rejected_spread": 0, "unknown_spread": 0, "rejected_currency_unknown": 0, "rejected_currency": 0, "unknown_type": 0, "missing_isin": 0, "confirmed_missing_isin": 0, "unknown_isin": 0, "duplicate_isin": 0, "duplicate_name": 0, "liquidity_unknown_promoted": 0, "incomplete_accepted": 0, "eodprice_received": 0, "eodprice_added": 0}
     selected_bands = [tuple(b) for b in bands] if bands is not None else screener_bands()
     for band_position, (low, high) in enumerate(selected_bands):
         if yahoo_circuit_is_open() or (DEADLINE and time.monotonic() >= DEADLINE):
@@ -1470,10 +1459,6 @@ def screener(bands=None, persist=True):
             if currency_value != "EUR":
                 diagnostics["rejected_currency"] += 1
                 trash_updates[symbol] = ("devise_non_eur", "")
-                continue
-            if quote_type_value and quote_type_value != "EQUITY":
-                diagnostics["rejected_type"] += 1
-                trash_updates[symbol] = ("instrument_non_action", "")
                 continue
             if not quote_type_value:
                 incomplete_reasons.append("type_inconnu")
@@ -1507,12 +1492,7 @@ def screener(bands=None, persist=True):
                 market_cap = float(quote.get("marketCap"))
             except (TypeError, ValueError):
                 market_cap = None
-            if market_cap is not None and math.isfinite(market_cap):
-                if market_cap < CFG.min_market_cap:
-                    diagnostics["rejected_market_cap"] += 1
-                    trash_updates[symbol] = ("capitalisation_sous_seuil", "")
-                    continue
-            else:
+            if market_cap is None or not math.isfinite(market_cap):
                 incomplete_reasons.append("capitalisation_inconnue")
                 diagnostics["unknown_market_cap"] += 1
                 market_cap = None
@@ -1525,9 +1505,6 @@ def screener(bands=None, persist=True):
             else:
                 if spread is None:
                     diagnostics["unknown_spread"] += 1
-                    diagnostics["spread_unknown_promoted"] += 1
-                    if "prix_inconnu" not in incomplete_reasons:
-                        incomplete_reasons.append("spread_inconnu")
                 spread = None
             isin, isin_source = _isin_for_quote(quote, symbol, isin_registry, isin_lookup_cache)
             exchange_key = str(quote.get("exchange") or quote.get("exchangeCode") or "").strip().upper()
@@ -1598,7 +1575,7 @@ def screener(bands=None, persist=True):
     SCREENER_REVIEW_SYMBOLS = sorted(review_symbols)
     SCREENER_SECONDARY_SYMBOLS = []
     SCREENER_SECONDARY_REASONS = {}
-    LOG.info("Screener : %d titres retenus (dont %d incomplets acceptés) | poubelle ignorée=%d | devise inconnue=%d, devise non EUR=%d | liquidité < %.0f €=%d | capi < %.0f €=%d | spread > %.1f%%=%d | spread inconnu (promu)=%d | liquidité inconnue (promue)=%d | doublons ISIN=%d, doublons nom=%d", len(kept), diagnostics["incomplete_accepted"], diagnostics["trash_skipped"], diagnostics["rejected_currency_unknown"], diagnostics["rejected_currency"], CFG.prefilter_daily_value, diagnostics["rejected_liquidity"], CFG.min_market_cap, diagnostics["rejected_market_cap"], CFG.max_spread_pct, diagnostics["rejected_spread"], diagnostics["spread_unknown_promoted"], diagnostics["liquidity_unknown_promoted"], diagnostics["duplicate_isin"], diagnostics["duplicate_name"])
+    LOG.info("Screener : %d titres retenus (dont %d incomplets acceptés) | poubelle ignorée=%d | devise inconnue=%d, devise non EUR=%d | liquidité < %.0f €=%d | spread > %.1f%%=%d | liquidité inconnue (promue)=%d | doublons ISIN=%d, doublons nom=%d", len(kept), diagnostics["incomplete_accepted"], diagnostics["trash_skipped"], diagnostics["rejected_currency_unknown"], diagnostics["rejected_currency"], CFG.prefilter_daily_value, diagnostics["rejected_liquidity"], CFG.max_spread_pct, diagnostics["rejected_spread"], diagnostics["liquidity_unknown_promoted"], diagnostics["duplicate_isin"], diagnostics["duplicate_name"])
     return sorted(set(kept))
 # --- Cache des bandes de découverte (règle 2026-12-22) ---
 # Chaque bande terminée est enregistrée dans la table discovery_state de la base de découverte.
@@ -2762,10 +2739,6 @@ def run_scan(args):
                 try:
                     info = get_fundamental_info(ticker)
                     fund_score, fund_reasons = fundamental_score(info)
-                    if CFG.pea_filter and not pea_eligible(info):
-                        count("not_pea")
-                        remember_rejection(rejected_this_run, ticker, "not_pea")
-                        continue
                 except Exception as exc:
                     LOG.debug("Info KO %s : %s", ticker, type(exc).__name__)
                     errors["info_error"] = errors.get("info_error", 0) + 1

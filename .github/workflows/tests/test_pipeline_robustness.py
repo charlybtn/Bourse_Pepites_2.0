@@ -69,10 +69,12 @@ def trash_reason(symbol):
         conn.close()
 
 
-def test_unknown_spread_is_promoted_without_trash(cache, monkeypatch):
+def test_unknown_spread_is_kept_without_incomplete_flag(cache, monkeypatch):
     kept = run_screener(monkeypatch, [quote("SPR.PA", bid=None, ask=None)])
     assert "SPR.PA" in kept
     assert "SPR.PA" not in trash_tickers()
+    assert bp.SCREENER_LAST_SYMBOLS["SPR.PA"]["incomplete"] is False
+    assert "spread_inconnu" not in bp.SCREENER_LAST_SYMBOLS["SPR.PA"]["incomplete_reasons"]
 
 
 def test_unknown_data_are_accepted_as_incomplete_not_trashed(cache, monkeypatch):
@@ -109,8 +111,10 @@ def test_non_eur_currency_is_trashed(cache, monkeypatch):
 
 
 def test_confirmed_out_of_scope_quotes_are_trashed(cache, monkeypatch):
-    run_screener(monkeypatch, [quote("BIG.PA", regularMarketPrice=900.0), quote("USD.PA", currency="USD"), quote("ETF.PA", quoteType="ETF"), quote("SML.PA", marketCap=1000)])
-    assert {"BIG.PA", "USD.PA", "ETF.PA", "SML.PA"} <= trash_tickers()
+    kept = run_screener(monkeypatch, [quote("BIG.PA", regularMarketPrice=900.0), quote("USD.PA", currency="USD"), quote("ETF.PA", quoteType="ETF"), quote("SML.PA", marketCap=1000)])
+    assert {"BIG.PA", "USD.PA"} <= trash_tickers()
+    assert {"ETF.PA", "SML.PA"} <= set(kept)
+    assert not ({"ETF.PA", "SML.PA"} & trash_tickers())
 
 
 def test_missing_isin_does_not_block_and_duplicates_are_merged(cache, monkeypatch):

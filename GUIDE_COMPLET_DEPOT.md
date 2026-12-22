@@ -30,14 +30,12 @@ Paramètre | Valeur | Source de vérité
 Prix minimum | 1 € | `agents_bourse.Config.price_min`
 Prix maximum | 250 € | `agents_bourse.Config.price_max`
 Valeur quotidienne minimale | 5 000 € | `agents_bourse.Config.min_daily_value`
-Capitalisation minimale | 20 M€ | `agents_bourse.Config.min_market_cap`
-Spread maximal | 2 % (inconnu = promu avec flag `incomplete`) | `agents_bourse.Config.max_spread_pct`
+Spread maximal | 2 % (inconnu accepté tel quel) | `agents_bourse.Config.max_spread_pct`
 Régularité du volume | 90 % sur 60 séances | `agents_bourse.Config.min_active_volume_ratio`
 Historique initial | 2 ans | `download_histories` (`period="2y"`)
 Recouvrement incrémental | ~5 séances | `download_histories` (delta depuis `idx_last - 8d`)
 Mémoire poubelle (raisons stables) | 30 jours | `TRASH_TTL_BY_REASON["default"]`
 Mémoire poubelle (raisons volatiles) | 7 jours | `TRASH_TTL_BY_REASON` (prix, spread, liquidité)
-Mémoire poubelle (capitalisation) | 14 jours | `TRASH_TTL_BY_REASON["capitalisation_sous_seuil"]`
 TTL fondamentaux/actualités | 48 heures | `agents_bourse.CACHE_TTL_HOURS`
 Rafraîchissement cible | 3 heures | `agents_bourse.HISTORY_REFRESH_HOURS`
 Pause minimale Yahoo | 2 secondes | `YAHOO_INTERVALLE_MIN_SECONDES` (YAML workflows)

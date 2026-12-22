@@ -74,7 +74,7 @@ def _euronext_discovery_enabled():
 
 def _add_euronext_discovery(merged_symbols, diagnostics):
     """Ajoute à l'univers les actions des marchés réglementés Euronext absentes du screener Yahoo.
-    Mêmes seuils que l'entonnoir (EUR, prix, liquidité). Capitalisation et spread inconnus :
+    Mêmes seuils que l'entonnoir (EUR, prix, liquidité). Capitalisation inconnue :
     le titre est accepté en incomplete. Activé par EURONEXT_DECOUVERTE=1 dans le workflow."""
     stats = {"received": 0, "added": 0, "skipped_known": 0, "skipped_trash": 0, "rejected_currency": 0, "rejected_price": 0, "rejected_liquidity": 0, "unknown_liquidity": 0}
     if not _euronext_discovery_enabled():
@@ -118,7 +118,7 @@ def _add_euronext_discovery(merged_symbols, diagnostics):
         if turnover is None:
             reasons.append("liquidite_inconnue")
             stats["unknown_liquidity"] += 1
-        reasons.extend(["capitalisation_inconnue", "spread_inconnu"])
+        reasons.append("capitalisation_inconnue")
         merged_symbols[ticker] = {
             "isin": isin,
             "rank": [0, float(turnover or 0.0), 0.0],

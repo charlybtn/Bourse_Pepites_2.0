@@ -20,14 +20,14 @@ Pipeline en deux exécutions GitHub Actions + tableau de bord PWA statique :
 
 ## 2. Fonctions, paramètres et seuils verrouillés
 
-- **Univers & préfiltrage** : prix [1 € ; 250 €], valeur quotidienne min 5 000 €, cap min 20 M€, spread max 2 %, régularité volume 90 % sur 60 séances, ISIN facultatif (déduplication ISIN + nom normalisé).
+- **Univers & préfiltrage** : prix [1 € ; 250 €], valeur quotidienne min 5 000 €, spread max 2 %, régularité volume 90 % sur 60 séances, ISIN facultatif (déduplication ISIN + nom normalisé). Depuis le 2026-12-22 : plus de filtre capitalisation, plus de filtre type non action, spread inconnu accepté sans flag `incomplete`, plus de filtre PEA.
 - **Devise obligatoire EUR** : devise absente (`devise_inconnue`) ou non-EUR (`devise_non_eur`) → trash TTL 7 jours. Une devise inconnue n'est jamais acceptée en `incomplete`.
 - **Places principales uniquement (13)** : `PAR, AMS, BRU, LIS, MIL, MCE, LSE, HEL, VIE, ISE, ATH, FRA, GER`. Retrait des secondaires allemandes (`BER, DUS, HAM, MUN, STU`) et MTF (`TAL, AQS, IOB, LIT, RIS`).
 - **Découverte parallèle (12 shards)** : `DISCOVERY_BANDS` = 12 bandes contiguës couvrant [1, 250] €. `discovery_bands_for_shard(shard, total_shards)` retourne la bande exacte. Chaque shard écrit `universe_shard_N.json`. `merge_universe.py` fusionne les 12.
 - **Mémoire poubelle** : `TRASH_TTL_BY_REASON` :
   - 7 jours : `prix_hors_plage`, `spread_trop_eleve`, `liquidite_sous_seuil`, `devise_inconnue`, `devise_non_eur`
-  - 14 jours : `capitalisation_sous_seuil`
-  - 30 jours : `instrument_non_action`, `regularite_volume_sous_seuil`, `default`
+  - 30 jours : `regularite_volume_sous_seuil`, `default`
+  - Les anciennes entrées `capitalisation_sous_seuil` et `instrument_non_action` sont supprimées de `trash_memory` par `_active_trash_tickers`.
 - **Mémoire rejets** : `REJECTION_TTL_HOURS = 30 * 24`, purgée au début de chaque scan. `memoire_rejets_24h.json` = nom historique (TTL 30 j).
 - **Historique** : `2y` initial, delta incrémental ~5 séances, rafraîchissement 3h, fenêtre 740 jours.
 - **Cache TTL** : 48h fondamentaux/actualités. Cache parquet 3h.
@@ -56,7 +56,8 @@ Pipeline en deux exécutions GitHub Actions + tableau de bord PWA statique :
 - **Découverte — 2e requête sans intradayprice (2026-12-22)** : `_list_band` interroge aussi Yahoo avec le filtre `eodprice` puis filtre localement le prix dans la bande (`_list_band_eod`). Cela rattrape les titres dont `intradayprice` est absent. Compteurs `eodprice_received` et `eodprice_added` dans `SCREENER_DIAGNOSTICS`.
 - **Découverte — reprise des bandes en échec (2026-12-22)** : chaque bande terminée est enregistrée dans `discovery_state` (`save_discovery_band_cache`, clé `band:<low>-<high>`, âge maximum `DECOUVERTE_BANDE_CACHE_JOURS` = 7 jours). `merge_universe.py` remplit une bande incomplète ou un shard manquant avec ce dernier résultat complet (`load_discovery_band_cache`) ; champs `recovered_bands` et `recovered_symbols` dans `universe.json` et le manifest. Le cache est vidé par `reset_universe_all`.
 - **Source d'historique Euronext (2026-12-22)** : avec `EURONEXT_HISTORIQUE=1` (job `collect`), `euronext_history_frame` complète un historique Yahoo absent ou sous le plancher (marchés réglementés Euronext uniquement : Paris, Amsterdam, Bruxelles, Lisbonne, Milan, Dublin). Une donnée Yahoo valide n'est jamais remplacée. Les titres en quarantaine couverts par Euronext sont retentés une fois (raison `historique_tres_court` retirée par `history_quarantine_release`), puis requarantainés avec la raison `historique_tres_court_euronext_verifie`. Compteurs `history_euronext_*` dans le manifest.
-- **Découverte complémentaire Euronext (2026-12-22)** : avec `EURONEXT_DECOUVERTE=1` (job `merge-universe`), `_add_euronext_discovery` ajoute les actions Euronext absentes du screener Yahoo, avec les mêmes seuils (EUR, prix 1–250 €, liquidité 5 000 €), en `incomplete` (capitalisation et spread inconnus). Les titres de la poubelle active ne sont pas réajoutés. Leur ISIN est enregistré dans `isin_registry` (source `euronext`). Compteurs `euronext_*` dans `diagnostics` et le manifest.
+- **Découverte complémentaire Euronext (2026-12-22)** : avec `EURONEXT_DECOUVERTE=1` (job `merge-universe`), `_add_euronext_discovery` ajoute les actions Euronext absentes du screener Yahoo, avec les mêmes seuils (EUR, prix 1–250 €, liquidité 5 000 €), en `incomplete` (capitalisation inconnue). Les titres de la poubelle active ne sont pas réajoutés. Leur ISIN est enregistré dans `isin_registry` (source `euronext`). Compteurs `euronext_*` dans `diagnostics` et le manifest.
+- **Filtres supprimés (2026-12-22)** : capitalisation < 20 M€ (`CAPITALISATION_MIN_EUR`, `Config.min_market_cap`, raison `capitalisation_sous_seuil`), type non action (raison `instrument_non_action`), spread inconnu promu en `incomplete` (`spread_inconnu`, compteur `spread_unknown_promoted`), filtre PEA (`FILTRE_PEA`, `Config.pea_filter`, `PEA_COUNTRIES`, `pea_eligible`, raison `not_pea`). Rien ne les remplace. La capitalisation inconnue et le type inconnu restent des flags `incomplete` informatifs (aucun rejet). Les diagnostics `rejected_market_cap`, `rejected_type`, `spread_unknown_promoted` et les clés manifest `screener_rejected_type`, `screener_spread_unknown_promoted` sont supprimés.
 
 ## 3. Interdictions absolues
 

@@ -53,7 +53,7 @@ Il n'existe plus de file `a_verifier` ni de file JSON `a_reessayer`. Les deux so
 
 Un titre dont les données sont incomplètes au screener (liquidité, capitalisation, prix inconnus, type inconnu) est **accepté** dans l'univers avec un flag `incomplete=True` et la liste des raisons dans `incomplete_reasons`. Le flag est propagé jusqu'au run 2 via `metadata.json` (champs `incomplete` et `incomplete_reasons` par titre). Il est traité comme les autres par le run 1 (téléchargement d'historique, fondamentaux, actualités) et par le run 2 (analyse offline).
 
-Seuls les rejets confirmés vont en `trash_memory` : **devise absente ou non-EUR**, type explicitement non-EQUITY, prix explicitement hors plage, liquidité explicitement sous seuil, capitalisation explicitement sous seuil, spread explicitement trop élevé.
+Seuls les rejets confirmés vont en `trash_memory` : **devise absente ou non-EUR**, prix explicitement hors plage, liquidité explicitement sous seuil, spread explicitement trop élevé. Depuis le 2026-12-22, les filtres capitalisation, type non action, spread inconnu promu et PEA sont supprimés.
 
 La reprise des historiques en échec est décrite dans la section « Règle 2026-12-20 » ci-dessous.
 
@@ -81,10 +81,9 @@ Les places secondaires allemandes (`BER`, `DUS`, `HAM`, `MUN`, `STU`) et les MTF
 
 - Prix : 1 € à 250 €.
 - Valeur quotidienne moyenne échangée : au moins 5 000 €.
-- Capitalisation minimale : 20 M€.
 - Spread maximal : 2 %.
 - **Devise obligatoire EUR** : absente → `devise_inconnue` (TTL 7 j) ; non-EUR → `devise_non_eur` (TTL 7 j). Une devise inconnue n'est **jamais** acceptée en `incomplete`.
-- Si le spread est inconnu, le titre est promu avec un flag `incomplete`. Un spread connu supérieur à 2 % est rejeté.
+- Si le spread est inconnu, le titre est accepté sans flag `incomplete`. Un spread connu supérieur à 2 % est rejeté.
 - Régularité du volume : 90 % des 60 dernières séances.
 - ISIN facultatif : validé par format et clé lorsqu'il existe, sans bloquer le titre s'il est absent.
 - Déduplication : d'abord par ISIN quand il est connu ; sinon par nom normalisé (`longName`/`shortName`, ≥ 4 caractères) quand au moins l'un des deux n'a pas d'ISIN ou que les ISIN sont identiques. Ne fusionne jamais deux ISIN différents avec le même nom. Le titre gardé est celui avec le meilleur rang (`isPrimaryListing`, `daily_value`, `market_cap`).
@@ -95,8 +94,7 @@ Yahoo Finance reste prioritaire. Si l'ISIN manque dans le screener Yahoo, le pro
 Les titres rejetés par un filtre déterministe sont enregistrés dans `trash_memory`. TTL différencié par raison :
 
 - 7 jours : `prix_hors_plage`, `spread_trop_eleve`, `liquidite_sous_seuil`, `devise_inconnue`, `devise_non_eur` ;
-- 14 jours : `capitalisation_sous_seuil` ;
-- 30 jours : `instrument_non_action`, `regularite_volume_sous_seuil`, `default`.
+- 30 jours : `regularite_volume_sous_seuil`, `default`.
 
 ## Reset univers (« supprime univers »)
 

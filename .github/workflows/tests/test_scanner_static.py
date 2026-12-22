@@ -44,7 +44,8 @@ def test_early_liquidity_prefilter_uses_numeric_thresholds():
     import agents_bourse as bp
     assert bp.CFG.prefilter_daily_value == 5000
     assert bp.CFG.min_daily_value == 5000
-    assert bp.CFG.min_market_cap == 20_000_000
+    assert not hasattr(bp.CFG, "min_market_cap")
+    assert not hasattr(bp.CFG, "pea_filter")
     assert bp.CFG.max_spread_pct == 2.0
     assert bp.CFG.min_active_volume_ratio == 0.90
     assert bp.CFG.price_min == 1.0
@@ -75,14 +76,16 @@ def test_collector_checkpoints_and_uses_small_bounded_batches():
 
 def test_screener_applies_configured_universe_filters():
     source = (ROOT / "agents_bourse.py").read_text(encoding="utf-8")
-    assert 'quote_type_value != "EQUITY"' in source
+    assert 'quote_type_value != "EQUITY"' not in source
     assert 'currency_value != "EUR"' in source
-    assert "market_cap < CFG.min_market_cap" in source
+    assert "market_cap < CFG.min_market_cap" not in source
     assert "spread > CFG.max_spread_pct" in source
     assert 'diagnostics["duplicate_isin"]' in source
     assert "history_volume_coverage" in source
     assert 'incomplete_reasons.append("type_inconnu")' in source
     assert 'incomplete_reasons.append("capitalisation_inconnue")' in source
+    assert "pea_eligible" not in source
+    assert "FILTRE_PEA" not in source
 
 
 def test_currency_is_mandatory_eur():
@@ -321,7 +324,8 @@ def test_volatile_trash_reasons_have_shorter_ttl():
     source = (ROOT / "agents_bourse.py").read_text(encoding="utf-8")
     for reason in ("prix_hors_plage", "spread_trop_eleve", "liquidite_sous_seuil", "devise_inconnue", "devise_non_eur"):
         assert f'"{reason}": 7 * 86400' in source, f"TTL 7j manquant pour {reason}"
-    assert '"capitalisation_sous_seuil": 14 * 86400' in source
+    assert '"capitalisation_sous_seuil"' not in source
+    assert '"instrument_non_action":' not in source
 
 
 def test_collection_cache_preserves_membership_and_review_queue():
@@ -503,9 +507,10 @@ def test_suivi_records_pwin_and_plow():
     assert '"p_low": alerte.get("p_low")' in source
 
 
-def test_spread_unknown_promoted_diagnostic():
+def test_spread_unknown_is_not_promoted():
     source = (ROOT / "agents_bourse.py").read_text(encoding="utf-8")
-    assert "spread_unknown_promoted" in source
+    assert "spread_unknown_promoted" not in source
+    assert "spread_inconnu" not in source
     assert "spread is None" in source
 
 
