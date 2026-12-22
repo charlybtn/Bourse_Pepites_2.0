@@ -62,6 +62,7 @@ SCREENER_INCOMPLETE = False
 SCREENER_LAST_SYMBOLS: dict[str, dict] = {}
 SCREENER_REVIEW_REASONS: dict[str, str] = {}
 SCREENER_BAND_REPORT: dict = {"completed": [], "incomplete": [], "quotes": {}}
+SCREENER_BAND_EXTRA: dict[str, int] = {"eod_received": 0, "eod_added": 0}
 SCREENER_LAST_TRASH_UPDATES: list = []
 SCREENER_LAST_ISIN_UPDATES: list = []
 SCREENER_LAST_ISIN_LOOKUP_UPDATES: list = []
@@ -210,6 +211,26 @@ def history_quarantine_active(current=None):
         return {str(row[0]).upper() for row in conn.execute("SELECT ticker FROM history_quarantine WHERE next_check_at > ?", (now_ts,))}
     finally:
         conn.close()
+
+def history_quarantine_release(tickers, only_reason=None):
+    """Retire des titres de la quarantaine pour qu'ils soient retentés (ex. nouvelle source Euronext).
+    Si only_reason est fourni, seules les entrées portant exactement cette raison sont retirées."""
+    symbols = sorted({str(t).upper() for t in (tickers or []) if t})
+    if not symbols:
+        return 0
+    conn = cache_connection()
+    removed = 0
+    try:
+        for ticker in symbols:
+            if only_reason is None:
+                cursor = conn.execute("DELETE FROM history_quarantine WHERE ticker=?", (ticker,))
+            else:
+                cursor = conn.execute("DELETE FROM history_quarantine WHERE ticker=? AND reason=?", (ticker, str(only_reason)))
+            removed += max(0, cursor.rowcount)
+        conn.commit()
+    finally:
+        conn.close()
+    return removed
 
 # --- Reprise persistante des historiques en échec (règle du 2026-12-20, remplace la règle du 2026-12-18) ---
 HISTORY_RETRY_MAX_ATTEMPTS = env_int("REPRISE_TENTATIVES_MAX", 8, 1)
@@ -1158,6 +1179,58 @@ def bootstrap_probability(h, target_pct, stop_pct, seed=SIM_SEED, news_score=0.0
     trials = CFG.simulations
     return {"p_win": wins / trials, "p_low": wilson_lower(wins, trials), "trials": trials, "wins": wins}
 
+def _list_band_eod(low, high):
+    """Deuxième requête sur la bande, sans le filtre intradayprice : filtre sur eodprice puis tri local.
+    Rattrape les titres dont Yahoo n'expose pas intradayprice (le filtre intradayprice les exclut)."""
+    if yahoo_circuit_is_open():
+        return []
+    query = EquityQuery("and", [EquityQuery("is-in", ["exchange", *EXCHANGES]), EquityQuery("gte", ["eodprice", low]), EquityQuery("lte", ["eodprice", high])])
+    offset = 0
+    quotes_acc = []
+    seen_pages = set()
+    while True:
+        if DEADLINE and time.monotonic() > DEADLINE:
+            LOG.warning("Screener eodprice %s-%s € : deadline atteinte", low, high)
+            break
+        try:
+            wait_for_yahoo_request(f"screener eodprice {low}-{high} €, offset {offset}")
+            data = yf.screen(query, size=250, offset=offset, sortField="intradaymarketcap", sortAsc=False)
+            quotes = data.get("quotes", []) or []
+        except Exception as exc:
+            LOG.warning("Yahoo screener eodprice (%s-%s €, offset %d) : %s", low, high, offset, type(exc).__name__)
+            if is_yahoo_rate_limit_error(exc):
+                open_yahoo_circuit(f"screener eodprice: {type(exc).__name__}: {exc}")
+            break
+        if not quotes:
+            break
+        fingerprint = tuple(sorted(str(q.get("symbol") or "") for q in quotes if q.get("symbol")))
+        if fingerprint and fingerprint in seen_pages:
+            break
+        if fingerprint:
+            seen_pages.add(fingerprint)
+        quotes_acc.extend(quotes)
+        if len(quotes) < 250:
+            break
+        offset += 250
+    kept = []
+    for quote in quotes_acc:
+        price = None
+        for key in ("regularMarketPrice", "intradayprice", "eodprice"):
+            try:
+                candidate = float(quote.get(key))
+                if math.isfinite(candidate) and candidate > 0:
+                    price = candidate
+                    break
+            except (TypeError, ValueError):
+                continue
+        if price is not None and not (low <= price <= high):
+            continue
+        kept.append(quote)
+    SCREENER_BAND_EXTRA["eod_received"] = SCREENER_BAND_EXTRA.get("eod_received", 0) + len(quotes_acc)
+    SCREENER_BAND_EXTRA["eod_added"] = SCREENER_BAND_EXTRA.get("eod_added", 0) + len(kept)
+    LOG.info("Screener eodprice %s-%s € : %d résultats reçus, %d retenus après filtre local", low, high, len(quotes_acc), len(kept))
+    return kept
+
 def _list_band(low, high, _depth=0):
     global SCREENER_INCOMPLETE
     if yahoo_circuit_is_open():
@@ -1198,6 +1271,22 @@ def _list_band(low, high, _depth=0):
             break
         offset += 250
     LOG.info("Screener %s-%s € : %d résultats reçus", low, high, len(quotes_acc))
+    try:
+        extra_quotes = _list_band_eod(low, high)
+    except Exception as exc:
+        LOG.warning("Screener eodprice %s-%s € ignoré (%s)", low, high, type(exc).__name__)
+        extra_quotes = []
+    known_symbols = {str(q.get("symbol") or "").upper() for q in quotes_acc if q.get("symbol")}
+    added_eod = 0
+    for quote in extra_quotes:
+        symbol = str(quote.get("symbol") or "").upper()
+        if not symbol or symbol in known_symbols:
+            continue
+        known_symbols.add(symbol)
+        quotes_acc.append(quote)
+        added_eod += 1
+    if added_eod:
+        LOG.info("Screener %s-%s € : %d titre(s) ajouté(s) par la requête eodprice", low, high, added_eod)
     return quotes_acc
 
 def _quote_daily_value_eur(quote):
@@ -1339,6 +1428,8 @@ def screener(bands=None, persist=True):
     global SCREENER_DIAGNOSTICS, SCREENER_REVIEW_SYMBOLS, SCREENER_SECONDARY_SYMBOLS, SCREENER_SECONDARY_REASONS, SCREENER_INCOMPLETE, SCREENER_LAST_SYMBOLS, SCREENER_REVIEW_REASONS, SCREENER_BAND_REPORT
     global SCREENER_LAST_TRASH_UPDATES, SCREENER_LAST_ISIN_UPDATES, SCREENER_LAST_ISIN_LOOKUP_UPDATES
     SCREENER_INCOMPLETE = False
+    SCREENER_BAND_EXTRA["eod_received"] = 0
+    SCREENER_BAND_EXTRA["eod_added"] = 0
     symbols = {}
     review_symbols = set()
     review_reasons = {}
@@ -1349,7 +1440,7 @@ def screener(bands=None, persist=True):
     trash_updates = {}
     isin_updates = {}
     isin_lookup_updates = {}
-    diagnostics = {"received": 0, "trash_skipped": 0, "rejected_price": 0, "rejected_liquidity": 0, "unknown_liquidity": 0, "rejected_market_cap": 0, "unknown_market_cap": 0, "rejected_spread": 0, "unknown_spread": 0, "rejected_currency_unknown": 0, "rejected_currency": 0, "rejected_type": 0, "unknown_type": 0, "missing_isin": 0, "confirmed_missing_isin": 0, "unknown_isin": 0, "duplicate_isin": 0, "duplicate_name": 0, "spread_unknown_promoted": 0, "liquidity_unknown_promoted": 0, "incomplete_accepted": 0}
+    diagnostics = {"received": 0, "trash_skipped": 0, "rejected_price": 0, "rejected_liquidity": 0, "unknown_liquidity": 0, "rejected_market_cap": 0, "unknown_market_cap": 0, "rejected_spread": 0, "unknown_spread": 0, "rejected_currency_unknown": 0, "rejected_currency": 0, "rejected_type": 0, "unknown_type": 0, "missing_isin": 0, "confirmed_missing_isin": 0, "unknown_isin": 0, "duplicate_isin": 0, "duplicate_name": 0, "spread_unknown_promoted": 0, "liquidity_unknown_promoted": 0, "incomplete_accepted": 0, "eodprice_received": 0, "eodprice_added": 0}
     selected_bands = [tuple(b) for b in bands] if bands is not None else screener_bands()
     for band_position, (low, high) in enumerate(selected_bands):
         if yahoo_circuit_is_open() or (DEADLINE and time.monotonic() >= DEADLINE):
@@ -1475,6 +1566,8 @@ def screener(bands=None, persist=True):
             band_report["incomplete"].append([low, high])
             overall_incomplete = True
     SCREENER_INCOMPLETE = overall_incomplete
+    diagnostics["eodprice_received"] = int(SCREENER_BAND_EXTRA.get("eod_received", 0))
+    diagnostics["eodprice_added"] = int(SCREENER_BAND_EXTRA.get("eod_added", 0))
     SCREENER_LAST_SYMBOLS = {symbol: dict(data) for symbol, data in symbols.items()}
     SCREENER_REVIEW_REASONS = dict(review_reasons)
     SCREENER_BAND_REPORT = band_report
@@ -1507,6 +1600,57 @@ def screener(bands=None, persist=True):
     SCREENER_SECONDARY_REASONS = {}
     LOG.info("Screener : %d titres retenus (dont %d incomplets acceptés) | poubelle ignorée=%d | devise inconnue=%d, devise non EUR=%d | liquidité < %.0f €=%d | capi < %.0f €=%d | spread > %.1f%%=%d | spread inconnu (promu)=%d | liquidité inconnue (promue)=%d | doublons ISIN=%d, doublons nom=%d", len(kept), diagnostics["incomplete_accepted"], diagnostics["trash_skipped"], diagnostics["rejected_currency_unknown"], diagnostics["rejected_currency"], CFG.prefilter_daily_value, diagnostics["rejected_liquidity"], CFG.min_market_cap, diagnostics["rejected_market_cap"], CFG.max_spread_pct, diagnostics["rejected_spread"], diagnostics["spread_unknown_promoted"], diagnostics["liquidity_unknown_promoted"], diagnostics["duplicate_isin"], diagnostics["duplicate_name"])
     return sorted(set(kept))
+# --- Cache des bandes de découverte (règle 2026-12-22) ---
+# Chaque bande terminée est enregistrée dans la table discovery_state de la base de découverte.
+# Si une bande échoue au run suivant (coupe-circuit Yahoo, délai, shard manquant), merge_universe
+# la complète avec le dernier résultat complet de la bande (âge maximum DECOUVERTE_BANDE_CACHE_JOURS).
+DISCOVERY_BAND_CACHE_DAYS = env_int("DECOUVERTE_BANDE_CACHE_JOURS", 7, 1)
+DISCOVERY_BAND_CACHE_PREFIX = "band:"
+
+def discovery_band_cache_key(low, high):
+    return f"{DISCOVERY_BAND_CACHE_PREFIX}{float(low):g}-{float(high):g}"
+
+def save_discovery_band_cache(low, high, symbols, incomplete_symbols=None, current=None):
+    """Enregistre le dernier résultat complet d'une bande de prix (aucun appel réseau)."""
+    if not symbols:
+        return False
+    now_ts = current if current is not None else time.time()
+    payload = {"saved_at": now_ts, "band": [float(low), float(high)], "symbols": symbols, "incomplete_symbols": dict(incomplete_symbols or {})}
+    conn = cache_connection()
+    try:
+        conn.execute("INSERT INTO discovery_state(key,payload,updated_at) VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET payload=excluded.payload, updated_at=excluded.updated_at", (discovery_band_cache_key(low, high), json.dumps(payload, ensure_ascii=False, default=str), now_ts))
+        conn.execute("DELETE FROM discovery_state WHERE key LIKE ? AND updated_at <= ?", (DISCOVERY_BAND_CACHE_PREFIX + "%", now_ts - DISCOVERY_BAND_CACHE_DAYS * 86400))
+        conn.commit()
+        return True
+    except sqlite3.Error as exc:
+        LOG.warning("Cache de bande non enregistré (%s) : %s", discovery_band_cache_key(low, high), exc)
+        return False
+    finally:
+        conn.close()
+
+def load_discovery_band_cache(low, high, current=None):
+    """Dernier résultat complet d'une bande, ou None si absent ou trop ancien."""
+    now_ts = current if current is not None else time.time()
+    conn = cache_connection()
+    try:
+        row = conn.execute("SELECT payload FROM discovery_state WHERE key=?", (discovery_band_cache_key(low, high),)).fetchone()
+    except sqlite3.Error:
+        return None
+    finally:
+        conn.close()
+    if not row:
+        return None
+    try:
+        payload = json.loads(row[0])
+        if not isinstance(payload, dict) or not isinstance(payload.get("symbols"), dict):
+            return None
+        saved_at = float(payload.get("saved_at") or 0)
+        if saved_at <= 0 or now_ts - saved_at > DISCOVERY_BAND_CACHE_DAYS * 86400:
+            return None
+        return payload
+    except (TypeError, ValueError, json.JSONDecodeError):
+        return None
+
 def _load_discovery_state():
     conn = cache_connection()
     try:
@@ -1916,6 +2060,82 @@ def save_scan_progress(state, cursor, retry_tickers=None, *, secondary_cursor=No
         LOG.warning("Progression non publiée (%s)", type(exc).__name__)
         atomic_json(STATE_FILE, state)
 
+# --- Source d'historique complémentaire Euronext Live (règle 2026-12-22) ---
+# Activée par EURONEXT_HISTORIQUE=1 dans le workflow de collecte. Elle sert uniquement quand
+# l'historique Yahoo est absent ou sous le plancher, et pour les titres découverts hors Yahoo.
+# Une donnée Yahoo valide n'est jamais remplacée. Aucune dépendance nouvelle.
+EURONEXT_HISTORY_ENABLED = env_bool("EURONEXT_HISTORIQUE", False)
+EURONEXT_HISTORY_MAX_PER_RUN = env_int("EURONEXT_HISTORIQUE_MAX_PAR_RUN", 150, 0)
+_EURONEXT_INDEX = {"ts": 0.0, "by_ticker": {}, "by_isin": {}}
+
+def euronext_index(force=False):
+    """Table ticker Yahoo -> (ISIN, MIC) et ISIN -> MIC, construite depuis la liste officielle Euronext."""
+    now_ts = time.time()
+    if not force and _EURONEXT_INDEX.get("ts") and now_ts - float(_EURONEXT_INDEX["ts"]) < 3600:
+        return _EURONEXT_INDEX
+    try:
+        instruments = extra_sources.fetch_euronext_instruments(force=force)
+    except Exception as exc:
+        LOG.warning("Liste Euronext indisponible (%s)", type(exc).__name__)
+        instruments = []
+    by_ticker, by_isin = {}, {}
+    for inst in instruments:
+        ticker = str(inst.get("ticker") or "").upper()
+        isin = str(inst.get("isin") or "").upper()
+        mic = str(inst.get("mic") or "").upper()
+        if not (ticker and isin and mic):
+            continue
+        by_ticker[ticker] = (isin, mic)
+        by_isin[isin] = mic
+    _EURONEXT_INDEX.update({"ts": now_ts, "by_ticker": by_ticker, "by_isin": by_isin})
+    return _EURONEXT_INDEX
+
+def euronext_ticker_info(ticker):
+    """Retourne (ISIN, MIC) pour un ticker présent sur un marché réglementé Euronext, sinon None."""
+    ticker = str(ticker or "").upper()
+    index = euronext_index()
+    info = index["by_ticker"].get(ticker)
+    if info:
+        return info
+    cached_isin = get_cached_isin(ticker)
+    if cached_isin:
+        mic = index["by_isin"].get(cached_isin.upper())
+        if mic:
+            return cached_isin.upper(), mic
+    return None
+
+def euronext_history_frame(ticker):
+    """Historique quotidien Euronext (2 ans maximum) pour un ticker, ou None si indisponible ou trop court."""
+    if not EURONEXT_HISTORY_ENABLED:
+        return None
+    if STATS.get("history_euronext_attempts", 0) >= EURONEXT_HISTORY_MAX_PER_RUN:
+        count("history_euronext_quota")
+        return None
+    info = euronext_ticker_info(ticker)
+    if not info:
+        return None
+    isin, mic = info
+    count("history_euronext_attempts")
+    end = now().date()
+    start = end - timedelta(days=728)
+    try:
+        rows = extra_sources.fetch_euronext_history(isin, mic, start.isoformat(), end.isoformat())
+    except Exception as exc:
+        LOG.debug("Historique Euronext indisponible pour %s (%s)", ticker, type(exc).__name__)
+        rows = []
+    if not rows:
+        count("history_euronext_empty")
+        return None
+    frame = pd.DataFrame(rows)
+    frame["date"] = pd.to_datetime(frame["date"])
+    frame = frame.set_index("date").rename(columns={"open": "Open", "high": "High", "low": "Low", "close": "Close", "volume": "Volume"})
+    frame = clean_history(frame)
+    if len(frame) < HISTORY_WEAK_MIN_SESSIONS:
+        count("history_euronext_too_short")
+        return None
+    count("history_euronext_fallback")
+    return frame
+
 def download_histories(tickers):
     global YAHOO_CIRCUIT_OPEN
     result = {}
@@ -2070,6 +2290,31 @@ def download_histories(tickers):
                         note_history_failure(ticker, "erreur_lecture")
                 conn.commit()
                 LOG.info("Lot %s %d/%d : %d historiques valides", mode, batch_index + 1, len(batches), len(result))
+        if EURONEXT_HISTORY_ENABLED and missing:
+            fallback_tried = []
+            for ticker in list(dict.fromkeys(missing)):
+                if ticker in result:
+                    continue
+                reason = HISTORY_FAILURES.get(str(ticker).upper(), "")
+                if not (reason in {"absent_reponse_yahoo", "lot_vide_ou_erreur"} or is_very_short_reason(reason)):
+                    continue
+                if DEADLINE and time.monotonic() >= DEADLINE:
+                    break
+                frame = euronext_history_frame(ticker)
+                fallback_tried.append(ticker)
+                if frame is None:
+                    continue
+                try:
+                    replace_cached_history(conn, ticker, frame)
+                    conn.commit()
+                except Exception:
+                    LOG.debug("Cache Euronext non enregistré pour %s", ticker)
+                result[ticker] = frame
+                HISTORY_FAILURES.pop(str(ticker).upper(), None)
+                count("history_euronext_recovered")
+            if fallback_tried:
+                missing = [t for t in missing if t not in result]
+                LOG.info("Source Euronext : %d titre(s) testé(s), %d historique(s) récupéré(s)", len(fallback_tried), sum(1 for t in fallback_tried if t in result))
     finally:
         conn.close()
     if missing:
@@ -2090,9 +2335,31 @@ def download_single_history(ticker):
             open_yahoo_circuit(f"historique individuel {ticker}: {type(exc).__name__}: {exc}")
             return None, "arret_circuit_ou_delai"
         LOG.warning("Reprise individuelle %s en échec : %s", ticker, type(exc).__name__)
+        fallback = euronext_history_frame(ticker)
+        if fallback is not None:
+            conn = cache_connection()
+            try:
+                replace_cached_history(conn, ticker, fallback)
+                conn.commit()
+            finally:
+                conn.close()
+            count("history_individual_recovered")
+            count("history_euronext_recovered")
+            return fallback, "ok"
         return None, "lot_vide_ou_erreur"
     frame = clean_history(raw)
     if len(frame) < HISTORY_WEAK_MIN_SESSIONS:
+        fallback = euronext_history_frame(ticker)
+        if fallback is not None:
+            conn = cache_connection()
+            try:
+                replace_cached_history(conn, ticker, fallback)
+                conn.commit()
+            finally:
+                conn.close()
+            count("history_individual_recovered")
+            count("history_euronext_recovered")
+            return fallback, "ok"
         return None, history_shortage_reason(len(frame))
     conn = cache_connection()
     try:

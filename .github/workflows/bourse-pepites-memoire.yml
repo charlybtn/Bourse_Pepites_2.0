@@ -228,6 +228,9 @@ jobs:
 
       - name: Fusionner les shards de decouverte
         run: python merge_universe.py merge --shards-dir universe_data_shards --output-dir universe_data --expected 12
+        env:
+          EURONEXT_DECOUVERTE: "1"
+          DECOUVERTE_BANDE_CACHE_JOURS: "7"
 
       - name: Verifier l'artefact d'univers fusionne
         run: |
@@ -345,6 +348,10 @@ jobs:
           VALEUR_JOUR_MIN: "5000"
           HISTORY_REFRESH_HOURS: "3"
           VERIFICATION_MAX_PAR_RUN: "2000"
+          EURONEXT_HISTORIQUE: "1"
+          EURONEXT_INTERVALLE_SECONDES: "1.0"
+          EURONEXT_MAX_PAR_RUN: "300"
+          EURONEXT_HISTORIQUE_MAX_PAR_RUN: "150"
 
       - name: Checkpoint WAL avant sauvegarde permanente
         if: always()

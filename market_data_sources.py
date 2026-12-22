@@ -7,7 +7,10 @@ dont l'identité (ticker/place/devise) n'est pas vérifiable.
 """
 from __future__ import annotations
 
+import csv
+import io
 import logging
+import math
 import os
 import re
 import time
@@ -330,3 +333,182 @@ def fetch_aandelenpagina_profile(isin: str) -> dict:
     except Exception as exc:
         LOG.warning("Profil Aandelenpagina indisponible pour %s (%s)", isin, type(exc).__name__)
         return {}
+
+# --- Euronext Live (source complémentaire d'historique et de découverte, sans clé) ---
+# Source officielle Euronext : liste des actions des marchés réglementés + historique quotidien
+# OHLCV ajusté (2 ans maximum). Elle complète Yahoo quand l'historique manque ou est trop court,
+# et permet de découvrir des titres absents du screener Yahoo. Les 13 places verrouillées ne
+# changent pas : seuls les marchés réglementés Euronext (Paris, Amsterdam, Bruxelles, Lisbonne,
+# Milan, Dublin) sont lus. Aucune donnée Yahoo valide n'est remplacée.
+EURONEXT_STOCKS_LIST_URL = "https://live.euronext.com/en/pd_es/data/stocks/download"
+EURONEXT_HISTORY_URL = "https://live.euronext.com/en/ajax/AwlHistoricalPrice/getFullDownloadAjax"
+EURONEXT_MARKETS = {
+    "Euronext Paris": ("XPAR", "PA"),
+    "Euronext Amsterdam": ("XAMS", "AS"),
+    "Euronext Brussels": ("XBRU", "BR"),
+    "Euronext Brussels, Paris": ("XBRU", "BR"),
+    "Euronext Lisbon": ("XLIS", "LS"),
+    "Euronext Milan": ("XMIL", "MI"),
+    "Euronext Dublin": ("XDUB", "IR"),
+}
+EURONEXT_MIC_TO_SUFFIX = {mic: suffix for mic, suffix in EURONEXT_MARKETS.values()}
+EURONEXT_MIN_INTERVAL = float(os.environ.get("EURONEXT_INTERVALLE_SECONDES", "1.0") or 1.0)
+EURONEXT_MAX_CALLS_PER_RUN = int(os.environ.get("EURONEXT_MAX_PAR_RUN", "300") or 300)
+EURONEXT_MAX_FAILURES = 5
+EURONEXT_MAX_DAYS = 731
+EURONEXT_UA = "Mozilla/5.0 (compatible; Bourse-Pepites/1.0; personal research)"
+_last_euronext_call = 0.0
+_euronext_failures = 0
+_euronext_calls = 0
+_euronext_instruments_cache = {"fetched_at": 0.0, "rows": []}
+
+
+def reset_euronext_state() -> None:
+    """Réinitialise le compteur d'appels, les échecs et le cache de la liste (début de run)."""
+    global _last_euronext_call, _euronext_failures, _euronext_calls
+    _last_euronext_call = 0.0
+    _euronext_failures = 0
+    _euronext_calls = 0
+    _euronext_instruments_cache.update({"fetched_at": 0.0, "rows": []})
+
+
+def _euronext_wait() -> None:
+    global _last_euronext_call, _euronext_calls
+    delay = EURONEXT_MIN_INTERVAL - (time.monotonic() - _last_euronext_call)
+    if delay > 0:
+        time.sleep(delay)
+    _last_euronext_call = time.monotonic()
+    _euronext_calls += 1
+
+
+def _euronext_float(value):
+    try:
+        text = str(value).strip().replace(",", "")
+        if not text:
+            return None
+        parsed = float(text)
+        return parsed if math.isfinite(parsed) else None
+    except (TypeError, ValueError):
+        return None
+
+
+def fetch_euronext_instruments(force: bool = False) -> list[dict]:
+    """Liste officielle des actions Euronext (marchés réglementés, devise EUR uniquement).
+    Retourne des dicts : isin, name, symbol, mic, suffix, ticker (format Yahoo), market, currency,
+    price (dernier cours), turnover (valeur échangée en EUR sur la dernière séance)."""
+    global _euronext_failures
+    now_ts = time.time()
+    cached_rows = _euronext_instruments_cache.get("rows") or []
+    if not force and cached_rows and now_ts - float(_euronext_instruments_cache.get("fetched_at") or 0) < 3600:
+        return list(cached_rows)
+    if _euronext_failures >= EURONEXT_MAX_FAILURES:
+        return []
+    _euronext_wait()
+    try:
+        response = requests.get(
+            EURONEXT_STOCKS_LIST_URL,
+            params={"fe_date_format": "d/m/Y", "fe_decimal_separator": ".", "fe_type": "csv", "initialLetter": "", "mics": "dm_all_stock"},
+            timeout=(10, 40),
+            headers={"User-Agent": EURONEXT_UA},
+        )
+        response.raise_for_status()
+    except Exception as exc:
+        _euronext_failures += 1
+        LOG.warning("Liste des actions Euronext indisponible (%s)", type(exc).__name__)
+        return []
+    _euronext_failures = 0
+    text = response.content.decode("utf-8-sig", errors="replace")
+    rows = []
+    for raw in csv.DictReader(io.StringIO(text), delimiter=";"):
+        isin = str(raw.get("ISIN") or "").strip().upper()
+        if not _valid_isin(isin):
+            continue
+        market = str(raw.get("Market") or "").strip()
+        if market not in EURONEXT_MARKETS:
+            continue
+        if str(raw.get("Currency") or "").strip().upper() != "EUR":
+            continue
+        symbol = re.sub(r"[^A-Za-z0-9]", "", str(raw.get("Symbol") or "")).upper()
+        if not symbol:
+            continue
+        mic, suffix = EURONEXT_MARKETS[market]
+        rows.append({
+            "isin": isin,
+            "name": str(raw.get("Name") or "").strip(),
+            "symbol": symbol,
+            "mic": mic,
+            "suffix": suffix,
+            "ticker": f"{symbol}.{suffix}",
+            "market": market,
+            "currency": "EUR",
+            "price": _euronext_float(raw.get("last Price")) or _euronext_float(raw.get("Closing Price")),
+            "turnover": _euronext_float(raw.get("Turnover")),
+        })
+    unique = {}
+    for row in rows:
+        unique.setdefault(row["isin"], row)
+    result = list(unique.values())
+    _euronext_instruments_cache.update({"fetched_at": now_ts, "rows": result})
+    LOG.info("Euronext : %d actions EUR sur les marchés réglementés (%d places)", len(result), len({r["mic"] for r in result}))
+    return list(result)
+
+
+def fetch_euronext_history(isin: str, mic: str, start_date: str, end_date: str) -> list[dict]:
+    """Historique quotidien OHLCV ajusté d'un produit Euronext (source officielle, sans clé).
+    start_date et end_date au format AAAA-MM-JJ ; fenêtre de 731 jours maximum.
+    Retourne une liste de dicts triés par date : date, open, high, low, close, volume."""
+    global _euronext_failures
+    isin = str(isin or "").strip().upper()
+    mic = str(mic or "").strip().upper()
+    if not _valid_isin(isin) or mic not in EURONEXT_MIC_TO_SUFFIX:
+        return []
+    if _euronext_failures >= EURONEXT_MAX_FAILURES or _euronext_calls >= EURONEXT_MAX_CALLS_PER_RUN:
+        return []
+    try:
+        start = datetime.strptime(str(start_date), "%Y-%m-%d").date()
+        end = datetime.strptime(str(end_date), "%Y-%m-%d").date()
+    except (TypeError, ValueError):
+        return []
+    if end <= start or (end - start).days > EURONEXT_MAX_DAYS:
+        return []
+    product = f"{isin}-{mic}"
+    _euronext_wait()
+    try:
+        response = requests.get(
+            f"{EURONEXT_HISTORY_URL}/{product}",
+            params={"format": "csv", "decimal_separator": ".", "date_form": "d/m/Y", "adjusted": "Y", "startdate": start.isoformat(), "enddate": end.isoformat()},
+            timeout=(10, 40),
+            headers={"User-Agent": EURONEXT_UA, "Accept": "text/csv,*/*", "Referer": f"https://live.euronext.com/en/popout-page/getHistoricalPrice/{product}"},
+        )
+        if response.status_code != 200:
+            _euronext_failures += 1
+            return []
+        text = response.content.decode("utf-8-sig", errors="replace")
+    except Exception as exc:
+        _euronext_failures += 1
+        LOG.warning("Historique Euronext indisponible pour %s (%s)", product, type(exc).__name__)
+        return []
+    lines = text.splitlines()
+    if len(lines) < 5 or not lines[0].strip().strip('"').startswith("Historical Data"):
+        _euronext_failures += 1
+        return []
+    declared_isin = lines[2].strip().strip('"').upper()
+    if declared_isin != isin:
+        _euronext_failures += 1
+        LOG.warning("Historique Euronext %s : ISIN déclaré différent (%s)", product, declared_isin[:20])
+        return []
+    out = []
+    for row in csv.DictReader(io.StringIO("\n".join(lines[3:])), delimiter=";"):
+        try:
+            day = datetime.strptime(str(row.get("Date") or "").strip(), "%d/%m/%Y").date()
+            values = [float(str(row.get(key) or "").replace(",", ".")) for key in ("Open", "High", "Low", "Close", "Number of Shares")]
+        except (TypeError, ValueError):
+            continue
+        if not all(math.isfinite(v) for v in values):
+            continue
+        open_price, high_price, low_price, close_price, volume = values
+        if min(open_price, high_price, low_price, close_price) <= 0 or volume < 0:
+            continue
+        out.append({"date": day.isoformat(), "open": open_price, "high": high_price, "low": low_price, "close": close_price, "volume": volume})
+    _euronext_failures = 0
+    return sorted(out, key=lambda r: r["date"])

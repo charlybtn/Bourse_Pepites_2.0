@@ -7,7 +7,7 @@ from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-SUM_KEYS = ("tickers_requested", "tickers_processed", "tickers_processed_this_run", "failed_or_pending", "failed_primary", "failed_secondary", "history_cache_hits", "fundamental_cache_hits", "news_cache_hits", "yahoo_requests", "yahoo_pauses", "yahoo_wait_seconds", "review_retry_pending", "history_retry_pending", "volume_quality_rejected_this_run", "screener_review_count", "duplicate_isin_excluded", "pending_or_unavailable", "history_retry_attempted", "history_retry_recovered", "isin_missing_exported", "weak_history_exported")
+SUM_KEYS = ("tickers_requested", "tickers_processed", "tickers_processed_this_run", "failed_or_pending", "failed_primary", "failed_secondary", "history_cache_hits", "fundamental_cache_hits", "news_cache_hits", "yahoo_requests", "yahoo_pauses", "yahoo_wait_seconds", "review_retry_pending", "history_retry_pending", "volume_quality_rejected_this_run", "screener_review_count", "duplicate_isin_excluded", "pending_or_unavailable", "history_retry_attempted", "history_retry_recovered", "isin_missing_exported", "weak_history_exported", "history_euronext_attempts", "history_euronext_recovered", "history_euronext_fallback", "short_history_quarantined", "short_history_quarantined_this_run")
 
 
 def safe_symbol(symbol):

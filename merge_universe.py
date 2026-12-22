@@ -15,7 +15,7 @@ Ce script :
   6. Écrit universe.json (structure identique à build_universe_payload) et universe_manifest.json.
 """
 from __future__ import annotations
-import argparse, json, logging, re, sqlite3, sys, time
+import argparse, json, logging, os, re, sqlite3, sys, time
 from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -68,6 +68,93 @@ def _apply_shard_updates(conn, trash_rows, isin_rows, lookup_rows):
         LOG.warning("Application des mises à jour shard en échec : %s", exc)
     return applied
 
+
+def _euronext_discovery_enabled():
+    return os.getenv("EURONEXT_DECOUVERTE", "0").strip().lower() in {"1", "true", "oui", "yes", "on"}
+
+def _add_euronext_discovery(merged_symbols, diagnostics):
+    """Ajoute à l'univers les actions des marchés réglementés Euronext absentes du screener Yahoo.
+    Mêmes seuils que l'entonnoir (EUR, prix, liquidité). Capitalisation et spread inconnus :
+    le titre est accepté en incomplete. Activé par EURONEXT_DECOUVERTE=1 dans le workflow."""
+    stats = {"received": 0, "added": 0, "skipped_known": 0, "skipped_trash": 0, "rejected_currency": 0, "rejected_price": 0, "rejected_liquidity": 0, "unknown_liquidity": 0}
+    if not _euronext_discovery_enabled():
+        return stats
+    try:
+        instruments = bp.extra_sources.fetch_euronext_instruments()
+    except Exception as exc:
+        LOG.warning("Liste Euronext indisponible pour la découverte (%s)", type(exc).__name__)
+        return stats
+    try:
+        active_trash = bp._active_trash_tickers()
+    except Exception:
+        active_trash = set()
+    cfg = bp.CFG
+    known_isins = {str(meta.get("isin") or "").upper() for meta in merged_symbols.values() if str(meta.get("isin") or "").strip()}
+    added_rows = []
+    for inst in instruments:
+        stats["received"] += 1
+        ticker = str(inst.get("ticker") or "").upper()
+        isin = str(inst.get("isin") or "").upper()
+        if not ticker or not isin or ticker in merged_symbols or isin in known_isins:
+            stats["skipped_known"] += 1
+            continue
+        if ticker in active_trash:
+            stats["skipped_trash"] += 1
+            continue
+        if str(inst.get("currency") or "").upper() != "EUR":
+            stats["rejected_currency"] += 1
+            continue
+        price = inst.get("price")
+        if price is not None and not (cfg.price_min <= price <= cfg.price_max):
+            stats["rejected_price"] += 1
+            continue
+        turnover = inst.get("turnover")
+        if turnover is not None and turnover < cfg.prefilter_daily_value:
+            stats["rejected_liquidity"] += 1
+            continue
+        reasons = []
+        if price is None:
+            reasons.append("prix_inconnu")
+        if turnover is None:
+            reasons.append("liquidite_inconnue")
+            stats["unknown_liquidity"] += 1
+        reasons.extend(["capitalisation_inconnue", "spread_inconnu"])
+        merged_symbols[ticker] = {
+            "isin": isin,
+            "rank": [0, float(turnover or 0.0), 0.0],
+            "isin_source": "euronext",
+            "incomplete": True,
+            "incomplete_reasons": reasons,
+            "name": str(inst.get("name") or ""),
+            "source": "euronext",
+        }
+        known_isins.add(isin)
+        added_rows.append((ticker, isin))
+        stats["added"] += 1
+    if added_rows:
+        conn = bp.cache_connection()
+        try:
+            now_ts = time.time()
+            conn.executemany(
+                "INSERT INTO isin_registry(ticker,isin,source,verified_at) VALUES(?,?,?,?) "
+                "ON CONFLICT(ticker) DO UPDATE SET isin=excluded.isin, source=excluded.source, verified_at=excluded.verified_at "
+                "WHERE excluded.verified_at >= isin_registry.verified_at",
+                [(ticker, isin, "euronext", now_ts) for ticker, isin in added_rows],
+            )
+            conn.commit()
+        except sqlite3.Error as exc:
+            LOG.warning("ISIN Euronext non enregistrés : %s", exc)
+        finally:
+            conn.close()
+    diagnostics["euronext_received"] = stats["received"]
+    diagnostics["euronext_added"] = stats["added"]
+    diagnostics["euronext_skipped_known"] = stats["skipped_known"]
+    diagnostics["euronext_skipped_trash"] = stats["skipped_trash"]
+    diagnostics["euronext_rejected_price"] = stats["rejected_price"]
+    diagnostics["euronext_rejected_liquidity"] = stats["rejected_liquidity"]
+    diagnostics["euronext_unknown_liquidity"] = stats["unknown_liquidity"]
+    LOG.info("Découverte Euronext : %d actions lues, %d titre(s) ajouté(s) hors Yahoo, %d déjà connus, %d en poubelle, %d rejeté(s) prix, %d rejeté(s) liquidité", stats["received"], stats["added"], stats["skipped_known"], stats["skipped_trash"], stats["rejected_price"], stats["rejected_liquidity"])
+    return stats
 
 def merge(shards_dir, output_dir, expected_shards=12):
     shards_dir, output_dir = Path(shards_dir), Path(output_dir)
@@ -133,6 +220,53 @@ def merge(shards_dir, output_dir, expected_shards=12):
             if isinstance(v, (int, float)):
                 diagnostics[k] = diagnostics.get(k, 0) + v
 
+    # 2 bis) Reprise des bandes en échec depuis le cache de la base de découverte (règle 2026-12-22).
+    recovered_bands = []
+    recovered_band_keys = set()
+    recovered_symbols = 0
+    current_complete_bands = set()
+    incomplete_band_pairs = []
+    for _, payload in shard_payloads:
+        br = payload.get("band_report") or {}
+        completed_pairs = {(float(b[0]), float(b[1])) for b in (br.get("completed") or [])}
+        for band in payload.get("bands") or []:
+            pair = (float(band[0]), float(band[1]))
+            if payload.get("collection_complete") and pair in completed_pairs:
+                current_complete_bands.add(pair)
+            else:
+                incomplete_band_pairs.append(pair)
+    full_matrix = expected_shards == len(bp.DISCOVERY_BANDS)
+
+    def _recover_band(pair):
+        nonlocal recovered_symbols
+        key = (round(pair[0], 4), round(pair[1], 4))
+        if key in recovered_band_keys:
+            return
+        cached = bp.load_discovery_band_cache(pair[0], pair[1])
+        if not cached:
+            return
+        added = 0
+        for sym, meta in (cached.get("symbols") or {}).items():
+            sym_u = str(sym).upper()
+            if sym_u in merged_symbols:
+                continue
+            merged_symbols[sym_u] = meta
+            added += 1
+        recovered_band_keys.add(key)
+        recovered_bands.append([pair[0], pair[1]])
+        recovered_symbols += added
+        LOG.warning("Bande %s-%s € en échec : %d titre(s) repris du dernier résultat complet (cache de découverte)", pair[0], pair[1], added)
+
+    if full_matrix:
+        for shard_index in missing:
+            if 0 <= shard_index < len(bp.DISCOVERY_BANDS):
+                _recover_band(tuple(bp.DISCOVERY_BANDS[shard_index]))
+        for pair in incomplete_band_pairs:
+            _recover_band(pair)
+
+    # 2 ter) Découverte complémentaire Euronext (titres absents du screener Yahoo).
+    euronext_stats = _add_euronext_discovery(merged_symbols, diagnostics)
+
     # 3) Déduplication (ISIN puis nom normalisé)
     kept = bp._dedupe_by_isin(merged_symbols, diagnostics)
     kept_set = set(kept)
@@ -146,6 +280,24 @@ def merge(shards_dir, output_dir, expected_shards=12):
 
     candidates = sorted(kept_set)
 
+    # 3 bis) Enregistre le dernier résultat complet de chaque bande (reprise en cas d'échec au run suivant).
+    if full_matrix:
+        for _, payload in shard_payloads:
+            if not payload.get("collection_complete"):
+                continue
+            completed_pairs = {(float(b[0]), float(b[1])) for b in ((payload.get("band_report") or {}).get("completed") or [])}
+            payload_candidates = {str(s).upper() for s in (payload.get("candidates") or [])}
+            payload_symbols = payload.get("symbols") or {}
+            payload_incomplete = payload.get("incomplete_symbols") or {}
+            for band in payload.get("bands") or []:
+                pair = (float(band[0]), float(band[1]))
+                if pair not in completed_pairs:
+                    continue
+                band_symbols = {s: meta for s, meta in payload_symbols.items() if str(s).upper() in payload_candidates}
+                band_incomplete = {s: reasons for s, reasons in payload_incomplete.items() if str(s).upper() in band_symbols}
+                if band_symbols:
+                    bp.save_discovery_band_cache(pair[0], pair[1], band_symbols, band_incomplete)
+
     # 4) Bande report fusionné
     merged_band_report = {"completed": [], "incomplete": [], "quotes": {}}
     for _, payload in shard_payloads:
@@ -154,9 +306,14 @@ def merge(shards_dir, output_dir, expected_shards=12):
         merged_band_report["incomplete"].extend(br.get("incomplete") or [])
         merged_band_report["quotes"].update(br.get("quotes") or {})
 
-    # 5) Statut global : complete si tous les shards sont complete et qu'aucun n'est manquant
-    all_shards_complete = all(p.get("collection_complete") for _, p in shard_payloads)
-    status = "complete" if (all_shards_complete and not missing) else "incomplete"
+    # 5) Statut global : complete si chaque bande est complète ce run ou reprise du cache récent
+    if full_matrix:
+        covered_bands = {(round(float(b[0]), 4), round(float(b[1]), 4)) for b in current_complete_bands} | recovered_band_keys
+        all_bands_covered = all((round(float(b[0]), 4), round(float(b[1]), 4)) in covered_bands for b in bp.DISCOVERY_BANDS)
+        status = "complete" if all_bands_covered else "incomplete"
+    else:
+        all_shards_complete = all(p.get("collection_complete") for _, p in shard_payloads)
+        status = "complete" if (all_shards_complete and not missing) else "incomplete"
 
     # 6) Reconstruire les "memory" consolidés (pour import dans load_shard_universe)
     memory = {"trash": [], "isin": [], "isin_lookup": []}
@@ -198,6 +355,9 @@ def merge(shards_dir, output_dir, expected_shards=12):
         "shards_received": len(shard_payloads),
         "shards_expected": expected_shards,
         "shards_missing": missing,
+        "recovered_bands": recovered_bands,
+        "recovered_symbols": recovered_symbols,
+        "euronext_discovery": euronext_stats,
     }
 
     (output_dir / "universe.json").write_text(json.dumps(universe_payload, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -211,6 +371,9 @@ def merge(shards_dir, output_dir, expected_shards=12):
         "shards_received": len(shard_payloads),
         "shards_expected": expected_shards,
         "shards_missing": missing,
+        "recovered_bands": recovered_bands,
+        "recovered_symbols": recovered_symbols,
+        "euronext_discovery": euronext_stats,
         "candidates_count": len(candidates),
         "incomplete_count": len(incomplete_symbols),
         "diagnostics": diagnostics,

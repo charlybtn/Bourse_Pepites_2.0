@@ -308,6 +308,7 @@ def main():
     bp.STATS = {}
     bp.reset_history_failures()
     extra_sources.reset_twelvedata_state()
+    extra_sources.reset_euronext_state()
     bp.DRY_RUN = False
     bp.YAHOO_CIRCUIT_OPEN = bp.yahoo_circuit_is_open()
     bp.SCREENER_INCOMPLETE = False
@@ -345,6 +346,12 @@ def main():
     # Règle 2.0 : un titre dont l'historique est sous le plancher est écarté temporairement
     # (table SQLite history_quarantine du shard) pour ne plus être redemandé à chaque cycle.
     quarantined = bp.history_quarantine_active()
+    if bp.EURONEXT_HISTORY_ENABLED and quarantined:
+        euronext_candidates = sorted(t for t in quarantined if bp.euronext_ticker_info(t))
+        released = bp.history_quarantine_release(euronext_candidates, only_reason="historique_tres_court")
+        if released:
+            LOG.info("Quarantaine historique court : %d titre(s) Euronext retenté(s) avec la source complémentaire", released)
+            quarantined = bp.history_quarantine_active()
     primary = [symbol for symbol in original_primary if symbol not in active_trash and symbol not in quarantined]
     cursor = sum(1 for symbol in original_primary[:max(0, int(cursor))] if symbol not in active_trash and symbol not in quarantined)
     short_history_quarantined = sum(1 for symbol in original_primary if symbol not in active_trash and symbol in quarantined)
@@ -538,7 +545,15 @@ def main():
             metadata_path.write_text(json.dumps(metadata, ensure_ascii=False, default=str), encoding="utf-8")
             LOG.info("Second passage : %d tentative(s), %d historique(s) récupéré(s), %d encore en échec", retry_stats["attempted"], retry_stats["recovered"], len(retry_stats["still_failing"]))
     short_failures = sorted(t for t, r in bp.HISTORY_FAILURES.items() if bp.is_very_short_reason(r))
-    quarantined_this_run = bp.history_quarantine_record(short_failures, reason="historique_tres_court")
+    if bp.EURONEXT_HISTORY_ENABLED:
+        euronext_failed = [t for t in short_failures if bp.euronext_ticker_info(t)]
+        euronext_failed_set = set(euronext_failed)
+        other_failed = [t for t in short_failures if t not in euronext_failed_set]
+        quarantined_this_run = bp.history_quarantine_record(other_failed, reason="historique_tres_court")
+        if euronext_failed:
+            quarantined_this_run += bp.history_quarantine_record(euronext_failed, reason="historique_tres_court_euronext_verifie")
+    else:
+        quarantined_this_run = bp.history_quarantine_record(short_failures, reason="historique_tres_court")
     if quarantined_this_run:
         LOG.info("Quarantaine historique court : %d titre(s) écarté(s) pendant %d jours", quarantined_this_run, bp.HISTORY_SHORT_QUARANTINE_DAYS)
     bp.history_retry_record({t: r for t, r in bp.HISTORY_FAILURES.items() if not bp.is_very_short_reason(r)})
@@ -604,6 +619,9 @@ def main():
         "review_queue_disabled": True,
         "retry_queue_disabled": False,
         "history_failure_reasons": bp.history_failure_summary(),
+        "history_euronext_attempts": bp.STATS.get("history_euronext_attempts", 0),
+        "history_euronext_recovered": bp.STATS.get("history_euronext_recovered", 0),
+        "history_euronext_fallback": bp.STATS.get("history_euronext_fallback", 0),
         "history_retry_attempted": retry_stats["attempted"],
         "history_retry_recovered": retry_stats["recovered"],
         "isin_stats": {k: v for k, v in bp.STATS.items() if str(k).startswith("isin_")},
