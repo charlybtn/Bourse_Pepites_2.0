@@ -436,6 +436,14 @@ jobs:
       - name: Verifier l'artefact fusionne
         run: python merge_shards.py verify --dir pipeline_data
 
+      - name: Installer les dependances (actions choisies)
+        run: pip install -r requirements.txt
+
+      - name: Telecharger les historiques des actions choisies
+        run: python -c "import agents_bourse as bp; print(bp.fetch_chosen_stocks('pipeline_data'))"
+        env:
+          YAHOO_INTERVALLE_MIN_SECONDES: "2"
+
       - name: Publier l'artefact fusionne
         uses: actions/upload-artifact@v5
         with:

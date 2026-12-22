@@ -1,0 +1,6 @@
+{
+  "_commentaire": "Ajoute tes actions dans la liste tickers (format Yahoo, exemple : STMPA.PA, AI.PA, MC.PA). Chaque run teste ces actions et écrit actions_choisies_stats.json.",
+  "tickers": [
+    "STMPA.PA"
+  ]
+}

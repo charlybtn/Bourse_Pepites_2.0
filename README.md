@@ -129,6 +129,10 @@ La sauvegarde permanente nécessite : `contents: write` dans le workflow (déjà
 
 `index.html` conserve la courbe blanche du cours réel. Une seconde courbe montre la trajectoire entre le prix d'entrée et le prix cible sur l'horizon prévu. Sa couleur est recalculée à chaque actualisation à partir de la probabilité de réussite issue des simulations Monte-Carlo : verte si au moins 50 % des trajectoires simulées atteignent la cible, rouge en dessous.
 
+## Actions choisies
+
+`actions_choisies.json` : liste `tickers` que tu choisis (format Yahoo, exemple `STMPA.PA`). Le job `merge` du run 1 télécharge l'historique 2 ans de chaque titre choisi dans `pipeline_data/chosen/` (`fetch_chosen_stocks`). À chaque run 2, chaque titre est testé avec cet historique hors ligne et les résultats vont dans `actions_choisies_stats.json` : cours, date, variation sur 1, 5, 20 et 60 séances, moyennes mobiles 20 et 50, RSI 14, direction (« hausse », « baisse », « stable ») sur 1 séance, 5 séances et 20 séances, tendance (cours au-dessus ou en dessous des MM20 et MM50), plus les compteurs et variations moyennes de la liste. Un titre absent de l'historique hors ligne est marqué « historique indisponible ». Ce test est informatif : il ne change aucun seuil ni le funnel.
+
 ## Reset de l'univers (`reset_all`)
 
 Le job `reset-universe` vide `trash_memory`, `universe_membership`, `isin_lookup_cache` et `discovery_state` dans la base de découverte **et** dans les 12 bases `history-store-0` à `history-store-11`, puis supprime les fichiers de progression. Ce vidage fait chuter le nombre de lignes sous 50 % du snapshot distant : `persist_history.py save` le refuserait. Le job positionne donc `FORCE_SNAPSHOT_SAVE=1`, uniquement pour ses propres sauvegardes. Les jobs `discover-universe` et `collect` ne restaurent pas le cache Actions quand `reset_all=true`, sinon les anciennes lignes réapparaîtraient à la restauration.

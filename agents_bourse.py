@@ -36,6 +36,8 @@ logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO").upper(), format="%(asct
 MEMORY_FILE = ROOT / "memoire_alertes.json"
 STATE_FILE = ROOT / f"etat_scan_progression_shard{os.getenv('SHARD', '0')}.json"
 STATUS_FILE = ROOT / "derniere_execution.json"
+CHOSEN_STOCKS_FILE = ROOT / "actions_choisies.json"
+CHOSEN_STOCKS_STATS_FILE = ROOT / "actions_choisies_stats.json"
 CACHE_FILE = ROOT / "cache_bourse.sqlite3"
 try:
     CACHE_TTL_HOURS = max(1, min(48, int(os.getenv("CACHE_TTL_HEURES", "48"))))
@@ -2415,6 +2417,192 @@ def write_telemetry(n_candidates, n_histories, n_scored, n_alerts, alerts, t0, e
         LOG.warning("Télémétrie non publiée (%s)", type(exc).__name__)
         atomic_json(STATUS_FILE, payload)
 
+def load_chosen_stocks():
+    path = CHOSEN_STOCKS_FILE
+    if not path.is_file():
+        return []
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        LOG.warning("actions_choisies.json illisible : %s", type(exc).__name__)
+        return []
+    items = raw.get("tickers", []) if isinstance(raw, dict) else raw
+    tickers = []
+    for item in items or []:
+        if isinstance(item, dict):
+            item = item.get("ticker", "")
+        symbol = str(item or "").strip().upper()
+        if symbol and symbol not in tickers:
+            tickers.append(symbol)
+    return tickers
+
+def _chosen_direction(value_pct, threshold=0.05):
+    if value_pct is None or not math.isfinite(value_pct):
+        return "inconnu"
+    if value_pct > threshold:
+        return "hausse"
+    if value_pct < -threshold:
+        return "baisse"
+    return "stable"
+
+def _chosen_trend(price, mm20, mm50):
+    if mm20 is None or not math.isfinite(mm20):
+        return "inconnu"
+    has_50 = mm50 is not None and math.isfinite(mm50)
+    if price > mm20:
+        if not has_50 or price > mm50:
+            return "hausse"
+        return "neutre"
+    if price < mm20:
+        if not has_50 or price < mm50:
+            return "baisse"
+        return "neutre"
+    return "neutre"
+
+def _chosen_rsi(close, period=14):
+    if len(close) < period + 1:
+        return None
+    delta = close.diff()
+    gains = delta.clip(lower=0).ewm(alpha=1 / period, adjust=False).mean()
+    losses = (-delta.clip(upper=0)).ewm(alpha=1 / period, adjust=False).mean()
+    rs = gains / losses.replace(0, np.nan)
+    rsi = (100 - 100 / (1 + rs)).fillna(50)
+    value = float(rsi.iloc[-1])
+    return round(value, 1) if math.isfinite(value) else None
+
+def _chosen_frames(tickers):
+    frames, missing = {}, []
+    if not tickers:
+        return frames, missing
+    if OFFLINE_DATA_DIR is not None:
+        for ticker in tickers:
+            name = f"{_safe_symbol(ticker)}.csv.gz"
+            for sub in ("histories", "chosen"):
+                path = OFFLINE_DATA_DIR / sub / name
+                if not path.is_file():
+                    continue
+                try:
+                    frames[ticker] = pd.read_csv(path, index_col=0, parse_dates=True, compression="gzip")
+                    break
+                except (OSError, ValueError, pd.errors.ParserError):
+                    continue
+            if ticker not in frames:
+                missing.append(ticker)
+        return frames, missing
+    downloaded, failed, _ = download_histories(tickers)
+    frames.update(downloaded or {})
+    missing.extend(failed or [])
+    for ticker in tickers:
+        if ticker not in frames and ticker not in missing:
+            missing.append(ticker)
+    return frames, missing
+
+def fetch_chosen_stocks(output_dir, period="2y"):
+    tickers = load_chosen_stocks()
+    base = Path(output_dir)
+    dest = base / "chosen"
+    dest.mkdir(parents=True, exist_ok=True)
+    available, missing = [], []
+    for ticker in tickers:
+        name = f"{_safe_symbol(ticker)}.csv.gz"
+        existing = base / "histories" / name
+        target = dest / name
+        if existing.is_file():
+            try:
+                target.write_bytes(existing.read_bytes())
+                available.append(ticker)
+                continue
+            except OSError:
+                pass
+        frame = None
+        try:
+            wait_for_yahoo_request(f"actions choisies {ticker}")
+            frame = yf.Ticker(ticker).history(period=period, interval="1d", auto_adjust=True)
+        except Exception as exc:
+            LOG.warning("Action choisie %s : téléchargement impossible (%s)", ticker, type(exc).__name__)
+        cleaned = clean_history(frame) if frame is not None and not frame.empty else pd.DataFrame()
+        if len(cleaned) < 2:
+            missing.append(ticker)
+            continue
+        try:
+            cleaned.to_csv(target, compression="gzip")
+            available.append(ticker)
+        except OSError as exc:
+            LOG.warning("Action choisie %s : écriture impossible (%s)", ticker, type(exc).__name__)
+            missing.append(ticker)
+    summary = {"updated_at": now().isoformat(), "requested": len(tickers), "available": available, "missing": missing}
+    (dest / "manifest.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")
+    LOG.info("Actions choisies : %d/%d historiques disponibles (manquants : %s)", len(available), len(tickers), missing)
+    return summary
+
+def evaluate_chosen_stocks():
+    tickers = load_chosen_stocks()
+    stats = {
+        "total": len(tickers),
+        "indisponibles": 0,
+        "jour": {"hausse": 0, "baisse": 0, "stable": 0},
+        "semaine": {"hausse": 0, "baisse": 0, "stable": 0},
+        "mois": {"hausse": 0, "baisse": 0, "stable": 0},
+        "tendance": {"hausse": 0, "baisse": 0, "neutre": 0},
+        "variation_moyenne_jour_pct": None,
+        "variation_moyenne_semaine_pct": None,
+        "variation_moyenne_mois_pct": None,
+    }
+    frames, _ = _chosen_frames(tickers)
+    actions = []
+    for ticker in tickers:
+        frame = frames.get(ticker)
+        cleaned = clean_history(frame) if frame is not None else pd.DataFrame()
+        meta = (OFFLINE_METADATA.get(ticker, {}) or {}) if OFFLINE_DATA_DIR is not None else {}
+        fundamentals = meta.get("fundamentals") or {}
+        name = fundamentals.get("longName") or fundamentals.get("shortName") or ticker
+        if len(cleaned) < 2:
+            stats["indisponibles"] += 1
+            actions.append({"ticker": ticker, "nom": name, "erreur": "historique indisponible"})
+            continue
+        close = cleaned["Close"].astype(float)
+        price = float(close.iloc[-1])
+        variations = {}
+        for sessions in (1, 5, 20, 60):
+            if len(close) <= sessions:
+                variations[sessions] = None
+                continue
+            past = float(close.iloc[-(sessions + 1)])
+            variations[sessions] = round((price / past - 1) * 100, 2) if past > 0 else None
+        mm20 = round(float(close.rolling(20).mean().iloc[-1]), 3) if len(close) >= 20 else None
+        mm50 = round(float(close.rolling(50).mean().iloc[-1]), 3) if len(close) >= 50 else None
+        jour = _chosen_direction(variations[1])
+        semaine = _chosen_direction(variations[5])
+        mois = _chosen_direction(variations[20])
+        tendance = _chosen_trend(price, mm20, mm50)
+        for key, label in (("jour", jour), ("semaine", semaine), ("mois", mois), ("tendance", tendance)):
+            if label in stats[key]:
+                stats[key][label] += 1
+        actions.append({
+            "ticker": ticker, "nom": name,
+            "date": str(cleaned.index[-1].date()),
+            "cours": round(price, 3), "seances": int(len(cleaned)),
+            "var_1j_pct": variations[1], "var_5j_pct": variations[5],
+            "var_20j_pct": variations[20], "var_60j_pct": variations[60],
+            "mm20": mm20, "mm50": mm50, "rsi14": _chosen_rsi(close),
+            "jour": jour, "semaine": semaine, "mois": mois, "tendance": tendance,
+        })
+    for key, field in (("jour", "var_1j_pct"), ("semaine", "var_5j_pct"), ("mois", "var_20j_pct")):
+        values = [float(a[field]) for a in actions if isinstance(a.get(field), (int, float)) and math.isfinite(float(a[field]))]
+        stats[f"variation_moyenne_{key}_pct"] = round(sum(values) / len(values), 2) if values else None
+    return {"updated_at": now().isoformat(), "source": CHOSEN_STOCKS_FILE.name, "actions": actions, "stats": stats}
+
+def write_chosen_stocks_stats():
+    payload = evaluate_chosen_stocks()
+    try:
+        github_write(CHOSEN_STOCKS_STATS_FILE.name, payload, "Bourse : statistiques actions choisies")
+    except Exception as exc:
+        LOG.warning("Statistiques actions choisies non publiées (%s)", type(exc).__name__)
+        atomic_json(CHOSEN_STOCKS_STATS_FILE, payload)
+    stats = payload["stats"]
+    LOG.info("Actions choisies : %d testées, %d indisponibles | jour hausse=%d baisse=%d | tendance hausse=%d baisse=%d", stats["total"], stats["indisponibles"], stats["jour"]["hausse"], stats["jour"]["baisse"], stats["tendance"]["hausse"], stats["tendance"]["baisse"])
+    return payload
+
 def launch_gui():
     try:
         import tkinter as tk
@@ -2847,6 +3035,10 @@ def run_scan(args):
             actualiser_suivi(offline_data_dir=OFFLINE_DATA_DIR, allow_yahoo=OFFLINE_DATA_DIR is None)
         except Exception as exc:
             LOG.exception("Actualisation suivi en échec : %s", type(exc).__name__)
+        try:
+            write_chosen_stocks_stats()
+        except Exception as exc:
+            LOG.exception("Statistiques actions choisies en échec : %s", type(exc).__name__)
     gains_sorted = sorted(potential_net_gains)
     median_gain = round(gains_sorted[int(round(0.5 * (len(gains_sorted) - 1)))], 2) if gains_sorted else None
     audit = {

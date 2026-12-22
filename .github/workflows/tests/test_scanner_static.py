@@ -419,7 +419,7 @@ def test_status_file_is_defined():
 
 def test_no_etat_scan_progression_in_run2_git_add():
     source = (ROOT / ".github/workflows/bourse-pepites.yml").read_text(encoding="utf-8")
-    assert "git add suivi.json memoire_alertes.json memoire_rejets_24h.json derniere_execution.json" in source
+    assert "git add suivi.json memoire_alertes.json memoire_rejets_24h.json derniere_execution.json actions_choisies_stats.json" in source
     assert "etat_scan_progression.json" not in source.split("git add", 1)[1].split("\n", 1)[0]
 
 
