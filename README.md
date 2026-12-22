@@ -28,6 +28,8 @@ Si l'artefact d'univers est absent ou invalide, les shards de collecte échouent
 
 `.github/workflows/bourse-pepites.yml` : run 2, déclenché automatiquement à la fin du run 1 ou manuellement. Il analyse exclusivement l'artefact du run mémoire en mode offline. Le run 2 ne doit effectuer aucun appel Yahoo ni autre appel de données de marché. Les mises à jour du suivi utilisent l'artefact offline. Le run 1 est limité à 170 minutes par shard (timeout du job : 185 minutes). Le run 2 utilise les historiques disponibles, même si la collecte est partielle, à condition qu'au moins un historique prioritaire exploitable soit présent. Le scanner est limité à 300 minutes.
 
+**Tableau de bord unique.** Un seul site : `https://charlybtn.github.io/Bourse_Pepites/` (dépôt `Bourse_Pepites`). Son `index.html` lit `suivi.json` et `derniere_execution.json` de `Bourse_Pepites_2.0` et de `Bourse_Pepites`, fusionne les alertes (doublon même ticker et même jour retiré, priorité à Pépites 2.0) et garde l'horodatage le plus récent. Le site Pages de `Bourse_Pepites_2.0` est désactivé. Ne pas le réactiver.
+
 ## Découverte en 12 shards (bandes de prix)
 
 Les 12 bandes sont contiguës et couvrent [1, 250] € :
