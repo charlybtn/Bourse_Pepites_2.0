@@ -1,5 +1,26 @@
 {
- "alertes": [],
- "maj": null,
+ "alertes": [
+  {
+   "ticker": "STMPA.PA",
+   "nom": "STMicroelectronics",
+   "isin": "NL0000226223",
+   "date_alerte": "2026-12-22T23:00:59+01:00",
+   "prix_alerte": 39.506,
+   "prix_cible": 45.0,
+   "prix_stop": 37.0,
+   "quantite": 17,
+   "horizon": 30,
+   "strategie": "explosif",
+   "prix_achat_max": 39.506,
+   "duree_estimee_seances": 15,
+   "prix_actuel": 41.765,
+   "seances": 0,
+   "statut": "achat",
+   "historique": [],
+   "p_win": null,
+   "p_low": null
+  }
+ ],
+ "maj": "2026-12-22T23:00:59+01:00",
  "collecte_maj": "2026-12-22T21:49:14.795164+01:00"
 }
