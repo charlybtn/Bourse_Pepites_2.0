@@ -1,13 +1,13 @@
 {
-  "run_at": "2026-12-23T00:29:02.978405+01:00",
-  "heure_paris": "2026-12-23T00:29:02.978410+01:00",
-  "duration_s": 10.85,
+  "run_at": "2026-12-23T00:36:15.239702+01:00",
+  "heure_paris": "2026-12-23T00:36:15.239714+01:00",
+  "duration_s": 18.3,
   "n_candidates": 1456,
   "n_histories": 1456,
   "historiques_recus": 1456,
   "n_scored": 0,
   "n_alerts": 0,
-  "n_incomplete_processed": 133,
+  "n_incomplete_processed": 134,
   "stats": {
     "below_probability_or_lower_bound": 855,
     "below_technical_score": 596,
