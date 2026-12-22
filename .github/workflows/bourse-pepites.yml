@@ -191,6 +191,9 @@ jobs:
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
+          # Règle 2.0 : les écritures GitHub (suivi, rejets, alertes, télémétrie) restent locales
+          # et sont commitées en un seul commit par l'étape Git ci-dessous.
+          GITHUB_WRITE_DEFER: "1"
           BUDGET_PAR_TRADE: "250"
           TAUX_PRELEVEMENTS: "0.19"
           DUREE_MAX_MINUTES: "300"

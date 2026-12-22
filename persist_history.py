@@ -28,7 +28,7 @@ ESSENTIAL_TABLES = (
     ("isin_registry", "verified_at"),
     ("universe_membership", "updated_at"),
 )
-MERGE_TABLES = ESSENTIAL_TABLES + (("isin_lookup_cache", "expires_at"), ("discovery_state", "updated_at"), ("history_retry", "updated_at"))
+MERGE_TABLES = ESSENTIAL_TABLES + (("isin_lookup_cache", "expires_at"), ("discovery_state", "updated_at"), ("history_retry", "updated_at"), ("history_quarantine", "updated_at"))
 
 
 class PersistError(RuntimeError):

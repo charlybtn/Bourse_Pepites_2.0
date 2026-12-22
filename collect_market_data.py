@@ -342,8 +342,14 @@ def main():
     original_primary = list(dict.fromkeys(str(x).upper() for x in state.get("candidats", [])))
     original_primary = _shard_filter(original_primary, args.shard, args.total_shards)
     active_trash = bp._active_trash_tickers()
-    primary = [symbol for symbol in original_primary if symbol not in active_trash]
-    cursor = sum(1 for symbol in original_primary[:max(0, int(cursor))] if symbol not in active_trash)
+    # Règle 2.0 : un titre dont l'historique est sous le plancher est écarté temporairement
+    # (table SQLite history_quarantine du shard) pour ne plus être redemandé à chaque cycle.
+    quarantined = bp.history_quarantine_active()
+    primary = [symbol for symbol in original_primary if symbol not in active_trash and symbol not in quarantined]
+    cursor = sum(1 for symbol in original_primary[:max(0, int(cursor))] if symbol not in active_trash and symbol not in quarantined)
+    short_history_quarantined = sum(1 for symbol in original_primary if symbol not in active_trash and symbol in quarantined)
+    if short_history_quarantined:
+        LOG.info("Quarantaine historique court : %d titre(s) ignoré(s) sur ce shard", short_history_quarantined)
     state["candidats"] = primary
     secondary = []
     secondary_reasons = {}
@@ -531,7 +537,11 @@ def main():
             failed = [t for t in failed if t.upper() not in {x.upper() for x in recovered_tickers}]
             metadata_path.write_text(json.dumps(metadata, ensure_ascii=False, default=str), encoding="utf-8")
             LOG.info("Second passage : %d tentative(s), %d historique(s) récupéré(s), %d encore en échec", retry_stats["attempted"], retry_stats["recovered"], len(retry_stats["still_failing"]))
-    bp.history_retry_record(dict(bp.HISTORY_FAILURES))
+    short_failures = sorted(t for t, r in bp.HISTORY_FAILURES.items() if bp.is_very_short_reason(r))
+    quarantined_this_run = bp.history_quarantine_record(short_failures, reason="historique_tres_court")
+    if quarantined_this_run:
+        LOG.info("Quarantaine historique court : %d titre(s) écarté(s) pendant %d jours", quarantined_this_run, bp.HISTORY_SHORT_QUARANTINE_DAYS)
+    bp.history_retry_record({t: r for t, r in bp.HISTORY_FAILURES.items() if not bp.is_very_short_reason(r)})
     failed = list(dict.fromkeys(failed))
     primary_complete = next_cursor >= len(primary)
     primary_histories, secondary_histories, metadata_count, duplicate_isin_excluded = export_cumulative_cache(output, incomplete_symbols=incomplete_symbols)
@@ -607,6 +617,8 @@ def main():
         "universe_complete": state.get("universe_discovery_status") == "complete",
         "review_retry_pending": 0,
         "history_retry_pending": bp.history_retry_pending_count(),
+        "short_history_quarantined": short_history_quarantined,
+        "short_history_quarantined_this_run": quarantined_this_run,
         "yahoo_requests": bp.STATS.get("yahoo_requests", 0),
         "yahoo_pauses": bp.STATS.get("yahoo_pauses", 0),
         "yahoo_wait_seconds": bp.STATS.get("yahoo_wait_seconds", 0),

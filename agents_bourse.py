@@ -158,6 +158,7 @@ def cache_connection():
     conn.execute("CREATE TABLE IF NOT EXISTS discovery_state (key TEXT PRIMARY KEY, payload TEXT NOT NULL, updated_at REAL NOT NULL)")
     conn.execute("CREATE TABLE IF NOT EXISTS isin_lookup_cache (ticker TEXT NOT NULL, exchange TEXT NOT NULL, isin TEXT NOT NULL DEFAULT '', status TEXT NOT NULL, expires_at REAL NOT NULL, PRIMARY KEY(ticker, exchange))")
     conn.execute("CREATE TABLE IF NOT EXISTS history_retry (ticker TEXT PRIMARY KEY, attempts INTEGER NOT NULL, next_retry_at REAL NOT NULL, last_reason TEXT NOT NULL DEFAULT '', updated_at REAL NOT NULL)")
+    conn.execute("CREATE TABLE IF NOT EXISTS history_quarantine (ticker TEXT PRIMARY KEY, reason TEXT NOT NULL DEFAULT '', next_check_at REAL NOT NULL, updated_at REAL NOT NULL)")
     return conn
 
 # --- Historiques faibles (règle du 2026-12-21) : un historique de 160 à 209 séances n'est plus rejeté.
@@ -176,6 +177,39 @@ def history_shortage_reason(sessions):
 
 def is_very_short_reason(reason):
     return str(reason).startswith("historique_tres_court")
+
+# --- Quarantaine des historiques courts (règle 2.0, 2026-12-22) ---
+# Un titre dont l'historique est sous le plancher (moins de 160 séances) est écarté de la collecte
+# pendant HISTORY_SHORT_QUARANTINE_DAYS jours. Sans cela, les mêmes titres (souvent 1 séance,
+# produits structurés) sont redemandés à Yahoo à chaque cycle, soit environ 9 000 requêtes inutiles.
+HISTORY_SHORT_QUARANTINE_DAYS = env_int("HISTORIQUE_COURT_QUARANTAINE_JOURS", 30, 1)
+
+def history_quarantine_record(tickers, reason="historique_tres_court", current=None):
+    """Écarte temporairement des titres de la collecte et retire leur reprise en attente."""
+    symbols = sorted({str(t).upper() for t in (tickers or []) if t})
+    if not symbols:
+        return 0
+    now_ts = current if current is not None else time.time()
+    until = now_ts + HISTORY_SHORT_QUARANTINE_DAYS * 86400
+    conn = cache_connection()
+    try:
+        conn.executemany("INSERT INTO history_quarantine(ticker,reason,next_check_at,updated_at) VALUES(?,?,?,?) ON CONFLICT(ticker) DO UPDATE SET reason=excluded.reason, next_check_at=excluded.next_check_at, updated_at=excluded.updated_at", [(t, str(reason)[:120], until, now_ts) for t in symbols])
+        conn.executemany("DELETE FROM history_retry WHERE ticker=?", [(t,) for t in symbols])
+        conn.commit()
+    finally:
+        conn.close()
+    return len(symbols)
+
+def history_quarantine_active(current=None):
+    """Titres encore écartés (échéance non atteinte). Purge les entrées expirées."""
+    now_ts = current if current is not None else time.time()
+    conn = cache_connection()
+    try:
+        conn.execute("DELETE FROM history_quarantine WHERE next_check_at <= ?", (now_ts,))
+        conn.commit()
+        return {str(row[0]).upper() for row in conn.execute("SELECT ticker FROM history_quarantine WHERE next_check_at > ?", (now_ts,))}
+    finally:
+        conn.close()
 
 # --- Reprise persistante des historiques en échec (règle du 2026-12-20, remplace la règle du 2026-12-18) ---
 HISTORY_RETRY_MAX_ATTEMPTS = env_int("REPRISE_TENTATIVES_MAX", 8, 1)
@@ -601,6 +635,10 @@ def atomic_json(path, data):
 def github_enabled():
     return bool(os.getenv("GITHUB_TOKEN") and os.getenv("GITHUB_REPOSITORY"))
 
+def github_write_deferred():
+    """Règle 2.0 : en mode différé, les écritures GitHub sont locales et regroupées en un seul commit."""
+    return os.getenv("GITHUB_WRITE_DEFER", "0").strip().lower() in {"1", "true", "oui", "yes", "on"}
+
 def github_headers():
     token = os.getenv("GITHUB_TOKEN", "")
     return {"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json"}
@@ -640,8 +678,10 @@ def github_write(name, data, message, sha=None):
     if DRY_RUN:
         LOG.info("[DRY-RUN] écriture GitHub ignorée : %s", name)
         return True
-    if not github_enabled():
+    if not github_enabled() or github_write_deferred():
         atomic_json(ROOT / name, data)
+        if github_enabled():
+            LOG.info("Écriture GitHub différée (commit groupé en fin de scan) : %s", name)
         return True
     repo = os.environ["GITHUB_REPOSITORY"]
     url = f"https://api.github.com/repos/{repo}/contents/{name}"
@@ -2251,7 +2291,7 @@ def reset_universe_all(delete_state_files=False):
     conn = cache_connection()
     cleared = []
     try:
-        for table in ("trash_memory", "universe_membership", "isin_lookup_cache", "discovery_state"):
+        for table in ("trash_memory", "universe_membership", "isin_lookup_cache", "discovery_state", "history_quarantine"):
             try:
                 conn.execute(f"DELETE FROM {table}")
                 cleared.append(table)

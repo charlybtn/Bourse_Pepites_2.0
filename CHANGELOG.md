@@ -1,5 +1,10 @@
 # CHANGELOG — Bourse Pépites
 
+## [2026-12-22] — Moins de requêtes Yahoo et un seul commit par scan (Pépites 2.0)
+
+- **Quarantaine des historiques courts** : les titres dont l'historique est sous le plancher (`historique_tres_court_moins_60`, `historique_tres_court_60_a_plancher`) sont inscrits dans la table SQLite `history_quarantine` du shard (`agents_bourse.py`) et ignorés par la collecte pendant 30 jours (`HISTORIQUE_COURT_QUARANTAINE_JOURS`). Ils ne sont plus inscrits dans `history_retry`. Le manifeste porte `short_history_quarantined` et `short_history_quarantined_this_run`. La table est fusionnée par `persist_history.py` et vidée par `reset_universe_all`. Constat du run #3 : 10 466 titres demandés, 1 455 historiques reçus, 9 580 échecs « historique très court < 60 séances ».
+- **Un seul commit par scan** : `GITHUB_WRITE_DEFER=1` dans le job `scan` de `bourse-pepites.yml`. `github_write` et `suivi._write` écrivent seulement en local ; l'étape Git « Sauvegarder les fichiers de suivi » fait un seul commit (suivi, rejets, alertes, télémétrie) au lieu de trois à quatre. Les builds Pages annulés disparaissent.
+
 ## [2026-12-21] — Pépites 2.0 (nouveau dépôt propre)
 
 - **Nouveau départ** : dépôt neuf sans l'historique Git de l'ancien dépôt (7 117 commits, 306 Mo). Les fichiers d'état repartent de valeurs vides.

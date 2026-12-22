@@ -58,6 +58,9 @@ def _read():
 
 def _write(data, sha, message):
     DATA_FILE.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+    # Règle 2.0 : en écriture différée, suivi.json est commité par l'étape Git du workflow scan.
+    if os.getenv("GITHUB_WRITE_DEFER", "0").strip().lower() in {"1", "true", "oui", "yes", "on"}:
+        return True
     token = os.getenv("GITHUB_TOKEN")
     repo = os.getenv("GITHUB_REPOSITORY")
     if not token or not repo:
