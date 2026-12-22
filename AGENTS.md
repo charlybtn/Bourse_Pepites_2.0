@@ -16,6 +16,7 @@ Pipeline en deux exécutions GitHub Actions + tableau de bord PWA statique :
 - Workflows & tests :
   - `.github/workflows/bourse-pepites-memoire.yml` : Run 1. Jobs : `tests` (bloquants) → `reset-universe` (conditionnel `inputs.reset_all == true`) → `discover-universe` (matrix 12 shards, une bande de prix par shard, `--max-runtime 60`, timeout 90 min) → `merge-universe` → `collect` (matrix 12 shards, `--universe-file`) → `merge`. `timeout-minutes: 185` sur collect, `--max-runtime 170`.
   - `.github/workflows/bourse-pepites.yml` : Run 2, `workflow_run` (sauf annulé) ou `workflow_dispatch`, strictement hors ligne (`--max-runtime 300`), commit/push des JSON de suivi.
+  - `.github/workflows/test-telegram.yml` : test manuel (`workflow_dispatch`) d'envoi Telegram avec les secrets `TELEGRAM_BOT_TOKEN` et `TELEGRAM_CHAT_ID`.
   - `.github/workflows/tests/test_scanner_static.py` : tests statiques. `.github/workflows/tests/test_pipeline_robustness.py` : tests fonctionnels.
 
 ## 2. Fonctions, paramètres et seuils verrouillés
