@@ -32,6 +32,8 @@ Prix maximum | 250 € | `agents_bourse.Config.price_max`
 Valeur quotidienne minimale | 5 000 € | `agents_bourse.Config.min_daily_value`
 Spread maximal | 2 % (inconnu accepté tel quel) | `agents_bourse.Config.max_spread_pct`
 Régularité du volume | 90 % sur 60 séances | `agents_bourse.Config.min_active_volume_ratio`
+Volume du jour / moyenne 20 séances | 1,0 | `agents_bourse.Config.min_volume_ratio` (`VOLUME_RATIO_MIN`)
+Score technique minimal | 40 points sur 100 | `agents_bourse.Config.score_min` (`SCORE_MIN`)
 Historique initial | 2 ans | `download_histories` (`period="2y"`)
 Recouvrement incrémental | ~5 séances | `download_histories` (delta depuis `idx_last - 8d`)
 Mémoire poubelle (raisons stables) | 30 jours | `TRASH_TTL_BY_REASON["default"]`

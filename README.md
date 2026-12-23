@@ -90,6 +90,7 @@ Les places secondaires allemandes (`BER`, `DUS`, `HAM`, `MUN`, `STU`) et les MTF
 - ISIN facultatif : validé par format et clé lorsqu'il existe, sans bloquer le titre s'il est absent.
 - Déduplication : d'abord par ISIN quand il est connu ; sinon par nom normalisé (`longName`/`shortName`, ≥ 4 caractères) quand au moins l'un des deux n'a pas d'ISIN ou que les ISIN sont identiques. Ne fusionne jamais deux ISIN différents avec le même nom. Le titre gardé est celui avec le meilleur rang (`isPrimaryListing`, `daily_value`, `market_cap`).
 - Aucun nouveau filtre ATR. Les règles ATR existantes sont conservées.
+- Score technique (2026-12-23) : minimum **40 points sur 100** (`SCORE_MIN`, au lieu de 50). Le critère du volume du jour exige désormais **au moins 1,0 fois la moyenne des 20 séances** (`VOLUME_RATIO_MIN`, au lieu de 1,5). Le critère du cours au-dessus de la moyenne mobile 200 jours est conservé.
 
 Yahoo Finance reste prioritaire. Si l'ISIN manque dans le screener Yahoo, le programme interroge l'API publique Aandelenpagina, sans clé, limitée à 100 requêtes/minute/IP. Seule une correspondance non ambiguë ticker/place est acceptée.
 

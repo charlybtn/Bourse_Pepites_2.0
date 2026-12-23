@@ -1,5 +1,13 @@
 # CHANGELOG — Bourse Pépites
 
+## [2026-12-23] — Seuil technique assoupli
+
+- **Moyenne 200 jours conservée** : le critère `cours au-dessus de la MM200` reste à 20 points, sans changement.
+- **Volume** : `VOLUME_RATIO_MIN` passe de 1,5 à 1,0 par défaut. Le titre gagne 15 points si le volume du jour atteint au moins la moyenne des 20 séances.
+- **Score minimum** : `SCORE_MIN` passe de 50 à 40 par défaut. Les autres critères et leurs points ne changent pas.
+- **Docs** : README, AGENTS.md et GUIDE_COMPLET_DEPOT.md alignés.
+- **Tests** : `pytest -q .github/workflows/tests` → 179 tests réussis.
+
 ## [2026-12-22 nuit] — Suppression de 4 filtres
 
 - **Filtres supprimés, sans remplacement** : capitalisation < 20 M€ (`Config.min_market_cap`, `CAPITALISATION_MIN_EUR` dans le workflow, raison `capitalisation_sous_seuil`), type non action (`quoteType` non EQUITY, raison `instrument_non_action`), spread inconnu promu en `incomplete` (`spread_inconnu`, compteur `spread_unknown_promoted`), filtre PEA (`Config.pea_filter`, `FILTRE_PEA`, `PEA_COUNTRIES`, `pea_eligible`, raison `not_pea`).

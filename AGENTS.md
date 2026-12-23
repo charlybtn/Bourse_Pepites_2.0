@@ -38,6 +38,7 @@ Pipeline en deux exécutions GitHub Actions + tableau de bord PWA statique :
 - **Coupe-circuit Yahoo** : 3h, persistant (`yahoo_cooldown.json`).
 - **ATR** : `STOP_ATR_MULTIPLIER = 2.0`, cible `max(target_min_pct, atr_pct * 3)`, stop `max(0.8, atr_pct * stop_atr)`. Ne jamais modifier.
 - **Monte-Carlo** : 5000 simulations, blocs de 5, horizon 30, historique 500 séances, dérive sentiment ±0.0008.
+- **Score technique (2026-12-23)** : `SCORE_MIN` défaut 40 (au lieu de 50) ; critère volume du jour / moyenne 20 séances `VOLUME_RATIO_MIN` défaut 1,0 (au lieu de 1,5). Le critère `cours au-dessus de la MM200` (20 points) est conservé. Les autres critères et leurs points ne changent pas.
 - **Barrières** : `MIN_WIN_PROBABILITY` (env `MIN_WIN_PROBABILITY`, défaut 0.60), `TAUX_BORNE_BASSE_MIN = 0.40`, `MIN_NET_GAIN_EUR` (env `MIN_NET_GAIN_EUR`, défaut 40.0).
 - **Fiscalité/frais** : prélèvements 18,6 %, courtage 0,35 %/transaction.
 - **Alertes** : `top_alerts = alerts[:2]`, anti-spam 30 jours.

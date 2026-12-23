@@ -596,12 +596,12 @@ class Config:
     price_max: float = env_float("PRIX_MAX", 250.0, 0)
     budget: float = env_float("BUDGET_PAR_TRADE", 250.0, 1)
     horizon: int = env_int("HORIZON_SEANCES", 30, 2)
-    score_min: int = env_int("SCORE_MIN", 50, 0)
+    score_min: int = env_int("SCORE_MIN", 40, 0)
     min_daily_value: float = env_float("VALEUR_JOUR_MIN", 5000, 0)
     prefilter_daily_value: float = env_float("PRE_FILTRE_VALEUR_JOUR_MIN", 5000, 0)
     max_spread_pct: float = env_float("SPREAD_MAX_PCT", 2.0, 0)
     min_active_volume_ratio: float = env_float("SEANCES_AVEC_VOLUME_MIN", 0.90, 0)
-    min_volume_ratio: float = env_float("VOLUME_RATIO_MIN", 1.5, 0)
+    min_volume_ratio: float = env_float("VOLUME_RATIO_MIN", 1.0, 0)
     simulations: int = env_int("NB_TRAJECTOIRES", 5000, 500)
     block_size: int = env_int("SIM_BLOC", 5, 1)
     history_days: int = env_int("SIM_HISTORIQUE_SEANCES", 500, 100)
@@ -1061,7 +1061,7 @@ def resolve_targets(ind):
 
 def technical_score(ind):
     points, reasons = 0, []
-    checks = [(ind["trend"], 20, "cours au-dessus de la MM200"), (ind["macd_rising"], 15, "MACD en amélioration"), (35 <= ind["rsi"] <= 68, 15, "RSI constructif"), (ind["volume_ratio"] >= CFG.min_volume_ratio, 15, "volume > moyenne"), (ind["breakout"], 15, "cassure 20 séances"), (-12 <= ind["pullback_pct"] <= -1, 10, "repli contrôlé"), (ind["daily_value"] >= CFG.min_daily_value, 10, "liquidité OK")]
+    checks = [(ind["trend"], 20, "cours au-dessus de la MM200"), (ind["macd_rising"], 15, "MACD en amélioration"), (35 <= ind["rsi"] <= 68, 15, "RSI constructif"), (ind["volume_ratio"] >= CFG.min_volume_ratio, 15, "volume >= moyenne"), (ind["breakout"], 15, "cassure 20 séances"), (-12 <= ind["pullback_pct"] <= -1, 10, "repli contrôlé"), (ind["daily_value"] >= CFG.min_daily_value, 10, "liquidité OK")]
     for condition, score, label in checks:
         if condition:
             points += score
