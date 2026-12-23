@@ -29,6 +29,10 @@ def _now():
     return datetime.now(PARIS)
 
 
+def _write_deferred():
+    return os.getenv("GITHUB_WRITE_DEFER", "0").strip().lower() in {"1", "true", "oui", "yes", "on"}
+
+
 def _read():
     if not DATA_FILE.exists():
         return {"alertes": [], "maj": _now().isoformat()}, None
@@ -38,6 +42,10 @@ def _read():
         data = {"alertes": [], "maj": _now().isoformat()}
 
     sha = None
+    if _write_deferred():
+        # En écriture différée, le fichier local fait foi : relire GitHub écraserait
+        # les ajouts faits plus tôt dans le même run.
+        return data, sha
     token = os.getenv("GITHUB_TOKEN")
     repo = os.getenv("GITHUB_REPOSITORY")
     if token and repo:
@@ -60,7 +68,7 @@ def _read():
 def _write(data, sha, message):
     DATA_FILE.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
     # Règle 2.0 : en écriture différée, suivi.json est commité par l'étape Git du workflow scan.
-    if os.getenv("GITHUB_WRITE_DEFER", "0").strip().lower() in {"1", "true", "oui", "yes", "on"}:
+    if _write_deferred():
         return True
     token = os.getenv("GITHUB_TOKEN")
     repo = os.getenv("GITHUB_REPOSITORY")
@@ -219,10 +227,12 @@ def actualiser_suivi(
             if date_str not in known_dates:
                 session_rows.append([date_str, val])
                 known_dates.add(date_str)
+        seances = int(alert.get("seances", 0))
         if session_rows:
             session_rows.sort(key=lambda x: x[0])
             alert["prix_actuel"] = session_rows[-1][1]
-            alert["seances"] = sum(1 for row in session_rows if not alert_day or str(row[0]) >= alert_day)
+            seances = sum(1 for row in session_rows if not alert_day or str(row[0]) >= alert_day)
+            alert["seances"] = seances
 
         current_price = float(alert["prix_actuel"])
         target = float(alert.get("prix_cible", current_price * 1.2))
@@ -232,7 +242,7 @@ def actualiser_suivi(
             alert.update(statut="stop_atteint", prix_cloture=current_price, date_cloture=close_date)
         elif current_price >= target:
             alert.update(statut="objectif_atteint", prix_cloture=current_price, date_cloture=close_date)
-        elif len(session_rows) >= int(alert.get("horizon", HORIZON)):
+        elif seances >= int(alert.get("horizon", HORIZON)):
             alert.update(statut="delai_depasse", prix_cloture=current_price, date_cloture=close_date)
         changed = True
 

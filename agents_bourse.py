@@ -429,8 +429,8 @@ def _active_trash_tickers():
     try:
         now_ts = time.time()
         conn.execute("DELETE FROM trash_memory WHERE expires_at <= ?", (now_ts,))
-        # Filtres supprimés le 2026-12-22 (capitalisation, type non action) : les anciens rejets sont libérés.
-        conn.execute("DELETE FROM trash_memory WHERE reason IN ('capitalisation_sous_seuil', 'instrument_non_action')")
+        # Filtres supprimés le 2026-12-22 (capitalisation, type non action, PEA) : les anciens rejets sont libérés.
+        conn.execute("DELETE FROM trash_memory WHERE reason IN ('capitalisation_sous_seuil', 'instrument_non_action', 'not_pea')")
         conn.commit()
         return {str(row[0]).upper() for row in conn.execute("SELECT ticker FROM trash_memory WHERE expires_at > ?", (now_ts,))}
     finally:
@@ -1897,6 +1897,20 @@ def import_discovery_memory(memory):
     finally:
         conn.close()
 
+def _sort_candidates_by_history_age(symbols):
+    """Trie les titres : sans historique d'abord, puis historique le plus ancien."""
+    fetched = {}
+    try:
+        conn = cache_connection()
+        try:
+            for ticker, fetched_at in conn.execute("SELECT ticker, fetched_at FROM histories").fetchall():
+                fetched[str(ticker).upper()] = float(fetched_at or 0)
+        finally:
+            conn.close()
+    except (sqlite3.Error, TypeError, ValueError):
+        return sorted(symbols)
+    return sorted(symbols, key=lambda s: (0, 0.0) if str(s).upper() not in fetched else (1, fetched[str(s).upper()]))
+
 def load_shard_universe(universe, shard, total_shards):
     """État d'un shard à partir de la génération commune. Ne lance jamais le screener."""
     generation = str(universe["generation_id"])
@@ -1918,6 +1932,25 @@ def load_shard_universe(universe, shard, total_shards):
             state = json.loads(STATE_FILE.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError):
             state = None
+    if not isinstance(state, dict):
+        # Règle 2.0 : la progression d'un shard est aussi rangée dans la table discovery_state
+        # (clé progress:<fichier>), persistée sur history-store-N. Le fichier local du runner
+        # n'est pas versionné : sans cette relecture, chaque run repart du curseur 0.
+        try:
+            conn = cache_connection()
+            try:
+                row = conn.execute(
+                    "SELECT payload FROM discovery_state WHERE key=?",
+                    (f"progress:{STATE_FILE.name}",),
+                ).fetchone()
+            finally:
+                conn.close()
+            if row:
+                candidate = json.loads(row[0])
+                if isinstance(candidate, dict):
+                    state = candidate
+        except (sqlite3.Error, TypeError, ValueError):
+            pass
     reuse = isinstance(state, dict) and state.get("universe_generation_id") == generation and isinstance(state.get("candidats"), list)
     if not (reuse and state.get("memoire_decouverte") == generation):
         import_discovery_memory(universe.get("memory"))
@@ -1941,7 +1974,7 @@ def load_shard_universe(universe, shard, total_shards):
             "version": 6,
             "cree_le": now().isoformat(),
             "curseur": 0,
-            "candidats": mine_candidates,
+            "candidats": _sort_candidates_by_history_age(mine_candidates),
             "a_reessayer": [],
             "a_verifier": [],
             "candidats_secondaires": [],
@@ -2430,6 +2463,8 @@ def write_telemetry(n_candidates, n_histories, n_scored, n_alerts, alerts, t0, e
             "target_pct": CFG.target_pct,
             "stop_atr": CFG.stop_atr,
             "probability_min": CFG.probability_min,
+            "score_min": CFG.score_min,
+            "min_volume_ratio": CFG.min_volume_ratio,
             "lower_bound_min": CFG.lower_bound_min,
             "min_net_gain_eur": CFG.min_net_gain_eur,
             "min_win_probability": CFG.min_win_probability,

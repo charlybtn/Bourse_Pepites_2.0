@@ -157,8 +157,8 @@ yahoo_cooldown.json
 Le workflow mémoire restaure SQLite depuis history-store-<N> (collecte) ou history-store-discovery (découverte).
 Le job discover-universe (12 shards, une bande de prix chacun) découvre l'univers ; merge-universe fusionne les shards et publie universe.json.
 Les 12 shards chargent universe.json, filtrent par shard, et collectent séquentiellement.
-Le screener applique les préfiltres : prix, valeur échangée, capitalisation, spread, ISIN et déduplication. Les valeurs inconnues (liquidité, capitalisation, spread, ISIN) sont promues avec le flag `incomplete`, pas mises dans trash_memory.
-Les rejets déterministes sont conservés avec un TTL différencié dans trash_memory (7j volatil, 14j capi, 30j stable).
+Le screener applique les préfiltres : prix, valeur échangée, devise, spread et déduplication. Plus de filtre de capitalisation ni de type non action depuis le 2026-12-22. Les valeurs inconnues (liquidité, capitalisation, spread, type) sont promues avec le flag `incomplete`, pas mises dans trash_memory.
+Les rejets déterministes sont conservés avec un TTL différencié dans trash_memory (7 jours volatil, 30 jours stable).
 Les titres retenus obtiennent un historique initial de deux ans, puis des mises à jour incrémentales avec recouvrement.
 Le collecteur exporte les historiques prioritaires et leur manifeste.
 La base SQLite est sauvegardée sur history-store-<N> ou history-store-discovery.
@@ -179,7 +179,7 @@ Le tableau de bord lit suivi.json et affiche les résultats.
 - Le scanner run 2 utilise une limite de 300 minutes.
 - La trajectoire du tableau de bord se base sur la probabilité Monte-Carlo et le cours réel est toujours blanc.
 - Le fichier Git ignore est nommé .gitignore.
-- TTL poubelle différencié par raison (7j volatil, 14j capi, 30j stable).
+- TTL poubelle différencié par raison (7 jours volatil, 30 jours stable).
 - screener_bands() filtré contre CFG.price_min/max (économie de quota Yahoo).
 - github_write fait une copie locale systématique après succès API (cohérence git add Run 2).
 - merge_shards : history_refresh_hours dynamique + retour 2 sur mismatch.

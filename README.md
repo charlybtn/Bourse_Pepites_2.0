@@ -9,6 +9,8 @@ Nouveau départ sur un dépôt neuf, sans l'historique Git de l'ancien dépôt. 
 2. **Cache Actions allégé et cache pip.** Le cache Actions ne contient plus `cache_bourse.sqlite3` : la base est persistée uniquement sur les branches `history-store-*`. Le cache Actions garde `yahoo_cooldown.json`, `.yfinance_tz_cache/` et `.yfinance_parquet_cache/`. `cache: pip` est activé dans tous les jobs qui installent les dépendances. Le timeout de `discover-universe` passe à 90 minutes pour couvrir son `--max-runtime 60` (il était à 30 minutes).
 3. **Télémétrie d'audit du funnel.** `derniere_execution.json` contient un bloc `audit` : compteurs du funnel (`below_technical_score`, `below_probability_or_lower_bound`, `passed_probability`, `below_min_net_gain`, etc.) et statistiques du gain net potentiel (`min`, `median`, `max`, nombre de titres qui atteignent `min_net_gain_required`). Aucun seuil n'est modifié.
 
+Corrections du 2026-12-23 : la progression d'un shard est relue depuis `discovery_state` (`progress:<fichier>`) quand le fichier local est absent ; les nouveaux candidats sont triés sans historique d'abord, puis historique le plus ancien ; en écriture différée, `suivi._read` lit seulement le fichier local et l'expiration des alertes compte `seances` (séances depuis la date d'alerte).
+
 Les fichiers d'état (`etat_scan_progression_shard*.json`, `memoire_rejets_24h.json`, `memoire_alertes.json`, `derniere_execution.json`, `suivi.json`) partent de valeurs vides dans ce nouveau dépôt.
 
 ## Architecture des exécutions

@@ -114,7 +114,7 @@ function graphique(a, c) {
   if (h.length < 2) return '<div class="tick">Graphique disponible après la prochaine mise à jour.</div>';
   const W = 320, H = 150, P = 6, n = h.length;
   const jour = String(a.date_alerte).slice(0, 10);
-  let ia = h.findIndex(x => x[0] >= jour); if (ia < 0) ia = 0;
+  let ia = h.findIndex(x => x[0] >= jour); if (ia < 0) ia = n;
   const horizon = Math.max(1, Number(a.horizon || HORIZON));
   const projectionEnd = ia + horizon;
   const total = Math.max(n, projectionEnd + 1);

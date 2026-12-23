@@ -1,5 +1,17 @@
 # CHANGELOG — Bourse Pépites
 
+## [2026-12-23] — Corrections de l'audit interne
+
+- **Suivi, écritures différées** : `suivi._read` lit seulement `suivi.json` local quand `GITHUB_WRITE_DEFER=1`. Deux alertes du même run ne s'effacent plus.
+- **Suivi, expiration** : `actualiser_suivi` compare l'horizon au champ `seances` (séances depuis la date d'alerte) et non plus au nombre total de lignes de l'historique, qui inclut 20 séances de contexte.
+- **Curseur de collecte** : `load_shard_universe` relit la progression dans la table `discovery_state` (clé `progress:<fichier>`) quand le fichier local est absent. Un shard ne repart plus du curseur 0 à chaque run.
+- **Ordre de collecte** : nouveaux candidats triés par `_sort_candidates_by_history_age` (sans historique d'abord, puis historique le plus ancien).
+- **Poubelle** : `_active_trash_tickers` supprime aussi les anciennes entrées `not_pea` (filtre PEA supprimé le 2026-12-22).
+- **Télémétrie** : `derniere_execution.json` publie `score_min` et `min_volume_ratio` dans `config`.
+- **Tableau de bord** : si aucune date d'historique n'atteint la date d'alerte, la trajectoire part de la fin de l'historique (`ia = n`) au lieu du premier point.
+- **Guide** : filtre de capitalisation et TTL de 14 jours retirés (sections 6 et 7).
+- **Tests** : `.github/workflows/tests/test_corrections_2026_12_23.py` couvre les deux bugs de `suivi.py`, le curseur, le tri, la poubelle et la télémétrie.
+
 ## [2026-12-23] — Paliers de probabilité selon le score
 
 - **Règle validée** : le seuil de probabilité baisse par paliers quand le score technique dépasse le minimum de 40 : 55 → 59 %, 70 → 57 %, 85 → 56 %, 100 → 55 %. L'intervalle 40–54 reste à 60 %. Le plancher est 55 %.
