@@ -1,37 +1,37 @@
 {
-  "run_at": "2026-12-23T09:52:37.314230+01:00",
-  "heure_paris": "2026-12-23T09:52:37.314235+01:00",
-  "duration_s": 10.48,
-  "n_candidates": 1282,
-  "n_histories": 1282,
-  "historiques_recus": 1282,
+  "run_at": "2026-12-23T12:08:36.229235+01:00",
+  "heure_paris": "2026-12-23T12:08:36.229243+01:00",
+  "duration_s": 19.16,
+  "n_candidates": 1277,
+  "n_histories": 1277,
+  "historiques_recus": 1277,
   "n_scored": 0,
   "n_alerts": 0,
-  "n_incomplete_processed": 137,
+  "n_incomplete_processed": 143,
   "stats": {
-    "below_probability_or_lower_bound": 990,
-    "below_technical_score": 287,
-    "net_gain_feasible": 43,
-    "passed_probability": 5,
-    "below_min_net_gain": 5
+    "passed_probability": 13,
+    "below_min_net_gain": 13,
+    "below_technical_score": 277,
+    "below_probability_or_lower_bound": 987,
+    "net_gain_feasible": 44
   },
   "audit": {
     "funnel": {
       "history_stale": 0,
       "no_indicators": 0,
-      "below_technical_score": 287,
+      "below_technical_score": 277,
       "no_bootstrap": 0,
-      "below_probability_or_lower_bound": 990,
-      "passed_probability": 5,
-      "below_min_net_gain": 5,
+      "below_probability_or_lower_bound": 987,
+      "passed_probability": 13,
+      "below_min_net_gain": 13,
       "spam_filtered": 0
     },
-    "analysed_with_indicators": 1282,
+    "analysed_with_indicators": 1277,
     "potential_net_gain_eur": {
-      "min": 4.5,
-      "median": 12.7,
-      "max": 125.41,
-      "at_least_min_net_gain": 43,
+      "min": 4.52,
+      "median": 12.64,
+      "max": 128.24,
+      "at_least_min_net_gain": 44,
       "min_net_gain_required": 40.0
     }
   },
@@ -39,38 +39,74 @@
   "alerts": [],
   "near_misses": [
     {
-      "ticker": "ELE.MC",
+      "ticker": "EDP.LS",
       "score": 70,
-      "p_win": 0.5968,
-      "p_min": 0.6,
-      "p_low": 0.5853,
+      "p_win": 0.5802,
+      "p_min": 0.5849,
+      "p_low": 0.5687,
       "net_gain": null,
       "min_net_gain": 40.0,
-      "proximity": 0.995,
+      "proximity": 0.992,
       "reason": "probability",
       "weak_history": false
     },
     {
-      "ticker": "UNI.MC",
+      "ticker": "ORNBV.HE",
       "score": 70,
-      "p_win": 0.597,
-      "p_min": 0.6,
-      "p_low": 0.5855,
+      "p_win": 0.5662,
+      "p_min": 0.5713,
+      "p_low": 0.5546,
       "net_gain": null,
       "min_net_gain": 40.0,
-      "proximity": 0.995,
+      "proximity": 0.991,
       "reason": "probability",
       "weak_history": false
     },
     {
-      "ticker": "0A0X.L",
+      "ticker": "REP.MC",
+      "score": 70,
+      "p_win": 0.5612,
+      "p_min": 0.57,
+      "p_low": 0.5496,
+      "net_gain": null,
+      "min_net_gain": 40.0,
+      "proximity": 0.985,
+      "reason": "probability",
+      "weak_history": false
+    },
+    {
+      "ticker": "ELI.BR",
+      "score": 45,
+      "p_win": 0.5888,
+      "p_min": 0.6,
+      "p_low": 0.5773,
+      "net_gain": null,
+      "min_net_gain": 40.0,
+      "proximity": 0.981,
+      "reason": "probability",
+      "weak_history": false
+    },
+    {
+      "ticker": "NN.AS",
       "score": 75,
-      "p_win": 0.5868,
-      "p_min": 0.6,
-      "p_low": 0.5753,
+      "p_win": 0.575,
+      "p_min": 0.5873,
+      "p_low": 0.5635,
       "net_gain": null,
       "min_net_gain": 40.0,
-      "proximity": 0.978,
+      "proximity": 0.979,
+      "reason": "probability",
+      "weak_history": false
+    },
+    {
+      "ticker": "BMED.MI",
+      "score": 70,
+      "p_win": 0.5654,
+      "p_min": 0.582,
+      "p_low": 0.5538,
+      "net_gain": null,
+      "min_net_gain": 40.0,
+      "proximity": 0.972,
       "reason": "probability",
       "weak_history": false
     },
@@ -87,74 +123,38 @@
       "weak_history": false
     },
     {
-      "ticker": "ABN.AS",
+      "ticker": "0DXU.L",
       "score": 70,
-      "p_win": 0.575,
-      "p_min": 0.6,
-      "p_low": 0.5635,
+      "p_win": 0.5546,
+      "p_min": 0.5715,
+      "p_low": 0.543,
       "net_gain": null,
       "min_net_gain": 40.0,
-      "proximity": 0.958,
+      "proximity": 0.97,
       "reason": "probability",
-      "weak_history": false
+      "weak_history": true
     },
     {
-      "ticker": "DNQ.F",
-      "score": 70,
-      "p_win": 0.5746,
-      "p_min": 0.6,
-      "p_low": 0.5631,
-      "net_gain": null,
-      "min_net_gain": 40.0,
-      "proximity": 0.958,
-      "reason": "probability",
-      "weak_history": false
-    },
-    {
-      "ticker": "NN.AS",
-      "score": 75,
-      "p_win": 0.575,
-      "p_min": 0.6,
-      "p_low": 0.5635,
-      "net_gain": null,
-      "min_net_gain": 40.0,
-      "proximity": 0.958,
-      "reason": "probability",
-      "weak_history": false
-    },
-    {
-      "ticker": "PKY1.F",
-      "score": 40,
-      "p_win": 0.5742,
-      "p_min": 0.6,
-      "p_low": 0.5627,
-      "net_gain": null,
-      "min_net_gain": 40.0,
-      "proximity": 0.957,
-      "reason": "probability",
-      "weak_history": false
-    },
-    {
-      "ticker": "ELI.BR",
+      "ticker": "ORNAV.HE",
       "score": 55,
-      "p_win": 0.5736,
-      "p_min": 0.6,
-      "p_low": 0.5621,
+      "p_win": 0.571,
+      "p_min": 0.59,
+      "p_low": 0.5595,
       "net_gain": null,
       "min_net_gain": 40.0,
-      "proximity": 0.956,
+      "proximity": 0.968,
       "reason": "probability",
       "weak_history": false
     },
     {
-      "ticker": "BAMNB.AS",
-      "score": 45,
-      "p_win": 0.5724,
-      "p_min": 0.6,
-      "p_low": 0.5609,
+      "ticker": "SAB.MC",
+      "score": 70,
+      "p_win": 0.5532,
+      "p_min": 0.5712,
+      "p_low": 0.5416,
       "net_gain": null,
       "min_net_gain": 40.0,
-      "proximity": 0.954,
+      "proximity": 0.968,
       "reason": "probability",
       "weak_history": false
     }
@@ -170,6 +170,24 @@
     "probability_min": 0.0,
     "lower_bound_min": 0.4,
     "min_net_gain_eur": 40.0,
-    "min_win_probability": 0.6
+    "min_win_probability": 0.6,
+    "probability_score_tiers": [
+      {
+        "score_min": 100,
+        "p_min": 0.55
+      },
+      {
+        "score_min": 85,
+        "p_min": 0.56
+      },
+      {
+        "score_min": 70,
+        "p_min": 0.57
+      },
+      {
+        "score_min": 55,
+        "p_min": 0.59
+      }
+    ]
   }
 }
