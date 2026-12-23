@@ -72,7 +72,7 @@ let DATA = {alertes: []}, OUVERT = null, MASQUEES = false, STATUT = null;
 let REG = {};
 try { REG = JSON.parse(localStorage.getItem("reglages")) || {}; } catch (e) {}
 const sauver = () => { try { localStorage.setItem("reglages", JSON.stringify(REG)); } catch (e) {} };
-const PREL_PCT = () => REG.prelPct ?? 19;
+const PREL_PCT = () => REG.prelPct ?? 18.6;
 const FRAIS_PCT = () => REG.fraisPct ?? 0.35;
 const ov = a => (REG.a || {})[CLE(a)] || {};
 const trouver = k => DATA.alertes.find(a => CLE(a) === k);
@@ -224,7 +224,7 @@ function enregistrer(k) {
 function reinit(k) { maj(k, () => ({})); }
 function masquer(k) { OUVERT = null; maj(k, o => ({...o, statut: "non_prise", pris: false})); }
 function restaurer(k) { maj(k, o => { const n = {...o}; delete n.pris; if (n.statut === "non_prise") delete n.statut; return n; }); }
-function majPrel(v) { const x = parseFloat(String(v).replace(",", ".")); REG.prelPct = isFinite(x) && x >= 0 ? x : 19; sauver(); afficher(); }
+function majPrel(v) { const x = parseFloat(String(v).replace(",", ".")); REG.prelPct = isFinite(x) && x >= 0 ? x : 18.6; sauver(); afficher(); }
 function majFrais(v) { const x = parseFloat(String(v).replace(",", ".")); REG.fraisPct = isFinite(x) && x >= 0 ? x : 0.35; sauver(); afficher(); }
 
 Promise.all([charger(), chargerStatut()]).then(([d, st]) => { DATA = d; STATUT = st; afficher(); }).catch(() => { $("#maj").textContent = "Impossible de charger les données."; });

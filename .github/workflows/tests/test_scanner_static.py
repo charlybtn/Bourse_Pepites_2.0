@@ -21,9 +21,9 @@ def test_fundamental_cache_is_not_recursive():
     assert not any(isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id == "get_fundamental_info" for n in ast.walk(fn))
 
 
-def test_tax_rate_defaults_to_19_percent():
+def test_tax_rate_defaults_to_18_6_percent():
     source = (ROOT / "agents_bourse.py").read_text(encoding="utf-8")
-    assert 'TAUX_PRELEVEMENTS", 0.19' in source
+    assert 'TAUX_PRELEVEMENTS", 0.186' in source
 
 
 def test_second_run_has_offline_data_mode():
@@ -281,7 +281,7 @@ def test_empty_fundamentals_are_cached():
 
 def test_dashboard_tax_assumption_matches_scanner():
     source = (ROOT / "index.html").read_text(encoding="utf-8")
-    assert "REG.prelPct ?? 19" in source
+    assert "REG.prelPct ?? 18.6" in source
     assert "17.2" not in source
 
 

@@ -39,7 +39,7 @@ Pipeline en deux exécutions GitHub Actions + tableau de bord PWA statique :
 - **ATR** : `STOP_ATR_MULTIPLIER = 2.0`, cible `max(target_min_pct, atr_pct * 3)`, stop `max(0.8, atr_pct * stop_atr)`. Ne jamais modifier.
 - **Monte-Carlo** : 5000 simulations, blocs de 5, horizon 30, historique 500 séances, dérive sentiment ±0.0008.
 - **Barrières** : `MIN_WIN_PROBABILITY` (env `MIN_WIN_PROBABILITY`, défaut 0.60), `TAUX_BORNE_BASSE_MIN = 0.40`, `MIN_NET_GAIN_EUR` (env `MIN_NET_GAIN_EUR`, défaut 40.0).
-- **Fiscalité/frais** : prélèvements 19 %, courtage 0,35 %/transaction.
+- **Fiscalité/frais** : prélèvements 18,6 %, courtage 0,35 %/transaction.
 - **Alertes** : `top_alerts = alerts[:2]`, anti-spam 30 jours.
 - **Actions GitHub** : `checkout@v5`, `setup-python@v6`, `upload-artifact@v5`, `download-artifact@v5`, `github-script@v8`, `cache@v4` (à passer à v5 dès disponibilité).
 

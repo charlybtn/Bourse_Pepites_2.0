@@ -42,7 +42,7 @@ Pause minimale Yahoo | 2 secondes | `YAHOO_INTERVALLE_MIN_SECONDES` (YAML workfl
 Simulations Monte-Carlo | 5 000 | `Config.simulations`
 Quota vérifications `a_verifier` | sans objet (file supprimée le 2026-12-18) | `VERIFICATION_MAX_PAR_RUN` (variable YAML résiduelle)
 Lots de téléchargement | 25 tickers | `TAILLE_LOT_TELECHARGEMENT` (YAML)
-Taux de prélèvements | 19 % | `Config.tax_rate`
+Taux de prélèvements | 18,6 % | `Config.tax_rate`
 Courtage modélisé | 0,35 % / transaction | `Config.commission_rate`
 `MIN_WIN_PROBABILITY` | 0,60 | barrière en dur
 `TAUX_BORNE_BASSE_MIN` | 0,40 | barrière en dur

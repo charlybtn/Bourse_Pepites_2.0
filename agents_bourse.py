@@ -619,7 +619,7 @@ class Config:
     fundamental_local: bool = env_bool("FONDAMENTAL_LOCAL", True)
     anti_spam_days: int = env_int("DELAI_ANTI_SPAM_JOURS", 30, 0)
     commission_rate: float = env_float("FRAIS_POURCENT", 0.35, 0) / 100
-    tax_rate: float = env_float("TAUX_PRELEVEMENTS", 0.19, 0)
+    tax_rate: float = env_float("TAUX_PRELEVEMENTS", 0.186, 0)
     max_alerts: int = env_int("MAX_ALERTES_PAR_RUN", 20, 1)
     min_net_gain_eur: float = env_float("MIN_NET_GAIN_EUR", 40.0, 0)
     min_win_probability: float = env_float("MIN_WIN_PROBABILITY", 0.60, 0)

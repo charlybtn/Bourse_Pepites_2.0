@@ -147,7 +147,7 @@ Le job `reset-universe` vide `trash_memory`, `universe_membership`, `isin_lookup
 
 ## Paramètres de risque conservés (choix A assumé, 2026-12-18)
 
-Le funnel final de sélection n'est pas assoupli. Barrières en place : probabilité minimale de réussite de 60 % (`MIN_WIN_PROBABILITY`, exposée en variable d'environnement, valeur par défaut 0.60), borne basse statistique minimale de 40 %, gain net minimal de 40 € (`MIN_NET_GAIN_EUR`, exposée en variable d'environnement, valeur par défaut 40.0). Le taux de prélèvements est de 19 % et les frais modélisés de courtage de 0,35 % par transaction. L'analyse est indicative uniquement.
+Le funnel final de sélection n'est pas assoupli. Barrières en place : probabilité minimale de réussite de 60 % (`MIN_WIN_PROBABILITY`, exposée en variable d'environnement, valeur par défaut 0.60), borne basse statistique minimale de 40 %, gain net minimal de 40 € (`MIN_NET_GAIN_EUR`, exposée en variable d'environnement, valeur par défaut 40.0). Le taux de prélèvements est de 18,6 % et les frais modélisés de courtage de 0,35 % par transaction. L'analyse est indicative uniquement.
 
 **Choix A assumé** : les seuils de 40 € de gain net après impôts et taxes et de 60 % de probabilité sont conservés. Le système est conçu comme un détecteur d'événements rares. Des runs sans alerte sont le comportement attendu. Les `near_misses` (10 titres les plus proches du seuil, avec raison `probability` ou `net_gain`) sont publiés dans `derniere_execution.json` pour diagnostic. Le bloc `audit` (version 2.0) donne aussi le gain net potentiel atteignable avec la cible dérivée de l'ATR, avant filtres, pour vérifier si le seuil de 40 € est structurellement atteignable avec un budget de 250 €.
 

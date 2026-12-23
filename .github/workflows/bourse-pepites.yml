@@ -195,7 +195,7 @@ jobs:
           # et sont commitées en un seul commit par l'étape Git ci-dessous.
           GITHUB_WRITE_DEFER: "1"
           BUDGET_PAR_TRADE: "250"
-          TAUX_PRELEVEMENTS: "0.19"
+          TAUX_PRELEVEMENTS: "0.186"
           DUREE_MAX_MINUTES: "300"
           VALEUR_JOUR_MIN: "5000"
           SCREENER_WORKERS: "1"
