@@ -1,17 +1,17 @@
 {
-  "run_at": "2026-12-23T09:21:40.153570+01:00",
-  "heure_paris": "2026-12-23T09:21:40.153579+01:00",
-  "duration_s": 12.98,
-  "n_candidates": 1311,
-  "n_histories": 1311,
-  "historiques_recus": 1311,
+  "run_at": "2026-12-23T09:38:03.852179+01:00",
+  "heure_paris": "2026-12-23T09:38:03.852185+01:00",
+  "duration_s": 13.06,
+  "n_candidates": 1290,
+  "n_histories": 1290,
+  "historiques_recus": 1290,
   "n_scored": 0,
   "n_alerts": 0,
-  "n_incomplete_processed": 124,
+  "n_incomplete_processed": 142,
   "stats": {
-    "below_probability_or_lower_bound": 1004,
-    "below_technical_score": 301,
-    "net_gain_feasible": 42,
+    "below_probability_or_lower_bound": 989,
+    "below_technical_score": 295,
+    "net_gain_feasible": 41,
     "passed_probability": 6,
     "below_min_net_gain": 6
   },
@@ -19,25 +19,37 @@
     "funnel": {
       "history_stale": 0,
       "no_indicators": 0,
-      "below_technical_score": 301,
+      "below_technical_score": 295,
       "no_bootstrap": 0,
-      "below_probability_or_lower_bound": 1004,
+      "below_probability_or_lower_bound": 989,
       "passed_probability": 6,
       "below_min_net_gain": 6,
       "spam_filtered": 0
     },
-    "analysed_with_indicators": 1311,
+    "analysed_with_indicators": 1290,
     "potential_net_gain_eur": {
       "min": 4.5,
-      "median": 12.86,
+      "median": 12.72,
       "max": 125.41,
-      "at_least_min_net_gain": 42,
+      "at_least_min_net_gain": 41,
       "min_net_gain_required": 40.0
     }
   },
   "errors": {},
   "alerts": [],
   "near_misses": [
+    {
+      "ticker": "UNI.MC",
+      "score": 70,
+      "p_win": 0.597,
+      "p_min": 0.6,
+      "p_low": 0.5855,
+      "net_gain": null,
+      "min_net_gain": 40.0,
+      "proximity": 0.995,
+      "reason": "probability",
+      "weak_history": false
+    },
     {
       "ticker": "CPK.F",
       "score": 45,
@@ -49,18 +61,6 @@
       "proximity": 0.991,
       "reason": "probability",
       "weak_history": true
-    },
-    {
-      "ticker": "UNI.MC",
-      "score": 85,
-      "p_win": 0.5914,
-      "p_min": 0.6,
-      "p_low": 0.5799,
-      "net_gain": null,
-      "min_net_gain": 40.0,
-      "proximity": 0.986,
-      "reason": "probability",
-      "weak_history": false
     },
     {
       "ticker": "0A0X.L",
@@ -135,23 +135,23 @@
       "weak_history": false
     },
     {
-      "ticker": "ENGI.PA",
-      "score": 55,
-      "p_win": 0.5698,
-      "p_min": 0.6,
-      "p_low": 0.5582,
-      "net_gain": null,
-      "min_net_gain": 40.0,
-      "proximity": 0.95,
-      "reason": "probability",
-      "weak_history": false
-    },
-    {
       "ticker": "ABN.AS",
       "score": 70,
       "p_win": 0.5672,
       "p_min": 0.6,
       "p_low": 0.5556,
+      "net_gain": null,
+      "min_net_gain": 40.0,
+      "proximity": 0.945,
+      "reason": "probability",
+      "weak_history": false
+    },
+    {
+      "ticker": "BMED.MI",
+      "score": 50,
+      "p_win": 0.567,
+      "p_min": 0.6,
+      "p_low": 0.5554,
       "net_gain": null,
       "min_net_gain": 40.0,
       "proximity": 0.945,
