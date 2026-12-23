@@ -1,43 +1,55 @@
 {
-  "run_at": "2026-12-23T09:38:03.852179+01:00",
-  "heure_paris": "2026-12-23T09:38:03.852185+01:00",
-  "duration_s": 13.06,
-  "n_candidates": 1290,
-  "n_histories": 1290,
-  "historiques_recus": 1290,
+  "run_at": "2026-12-23T09:52:37.314230+01:00",
+  "heure_paris": "2026-12-23T09:52:37.314235+01:00",
+  "duration_s": 10.48,
+  "n_candidates": 1282,
+  "n_histories": 1282,
+  "historiques_recus": 1282,
   "n_scored": 0,
   "n_alerts": 0,
-  "n_incomplete_processed": 142,
+  "n_incomplete_processed": 137,
   "stats": {
-    "below_probability_or_lower_bound": 989,
-    "below_technical_score": 295,
-    "net_gain_feasible": 41,
-    "passed_probability": 6,
-    "below_min_net_gain": 6
+    "below_probability_or_lower_bound": 990,
+    "below_technical_score": 287,
+    "net_gain_feasible": 43,
+    "passed_probability": 5,
+    "below_min_net_gain": 5
   },
   "audit": {
     "funnel": {
       "history_stale": 0,
       "no_indicators": 0,
-      "below_technical_score": 295,
+      "below_technical_score": 287,
       "no_bootstrap": 0,
-      "below_probability_or_lower_bound": 989,
-      "passed_probability": 6,
-      "below_min_net_gain": 6,
+      "below_probability_or_lower_bound": 990,
+      "passed_probability": 5,
+      "below_min_net_gain": 5,
       "spam_filtered": 0
     },
-    "analysed_with_indicators": 1290,
+    "analysed_with_indicators": 1282,
     "potential_net_gain_eur": {
       "min": 4.5,
-      "median": 12.72,
+      "median": 12.7,
       "max": 125.41,
-      "at_least_min_net_gain": 41,
+      "at_least_min_net_gain": 43,
       "min_net_gain_required": 40.0
     }
   },
   "errors": {},
   "alerts": [],
   "near_misses": [
+    {
+      "ticker": "ELE.MC",
+      "score": 70,
+      "p_win": 0.5968,
+      "p_min": 0.6,
+      "p_low": 0.5853,
+      "net_gain": null,
+      "min_net_gain": 40.0,
+      "proximity": 0.995,
+      "reason": "probability",
+      "weak_history": false
+    },
     {
       "ticker": "UNI.MC",
       "score": 70,
@@ -49,18 +61,6 @@
       "proximity": 0.995,
       "reason": "probability",
       "weak_history": false
-    },
-    {
-      "ticker": "CPK.F",
-      "score": 45,
-      "p_win": 0.5948,
-      "p_min": 0.6,
-      "p_low": 0.5833,
-      "net_gain": null,
-      "min_net_gain": 40.0,
-      "proximity": 0.991,
-      "reason": "probability",
-      "weak_history": true
     },
     {
       "ticker": "0A0X.L",
@@ -87,6 +87,18 @@
       "weak_history": false
     },
     {
+      "ticker": "ABN.AS",
+      "score": 70,
+      "p_win": 0.575,
+      "p_min": 0.6,
+      "p_low": 0.5635,
+      "net_gain": null,
+      "min_net_gain": 40.0,
+      "proximity": 0.958,
+      "reason": "probability",
+      "weak_history": false
+    },
+    {
       "ticker": "DNQ.F",
       "score": 70,
       "p_win": 0.5746,
@@ -95,6 +107,30 @@
       "net_gain": null,
       "min_net_gain": 40.0,
       "proximity": 0.958,
+      "reason": "probability",
+      "weak_history": false
+    },
+    {
+      "ticker": "NN.AS",
+      "score": 75,
+      "p_win": 0.575,
+      "p_min": 0.6,
+      "p_low": 0.5635,
+      "net_gain": null,
+      "min_net_gain": 40.0,
+      "proximity": 0.958,
+      "reason": "probability",
+      "weak_history": false
+    },
+    {
+      "ticker": "PKY1.F",
+      "score": 40,
+      "p_win": 0.5742,
+      "p_min": 0.6,
+      "p_low": 0.5627,
+      "net_gain": null,
+      "min_net_gain": 40.0,
+      "proximity": 0.957,
       "reason": "probability",
       "weak_history": false
     },
@@ -119,42 +155,6 @@
       "net_gain": null,
       "min_net_gain": 40.0,
       "proximity": 0.954,
-      "reason": "probability",
-      "weak_history": false
-    },
-    {
-      "ticker": "BPE.MI",
-      "score": 40,
-      "p_win": 0.5724,
-      "p_min": 0.6,
-      "p_low": 0.5609,
-      "net_gain": null,
-      "min_net_gain": 40.0,
-      "proximity": 0.954,
-      "reason": "probability",
-      "weak_history": false
-    },
-    {
-      "ticker": "ABN.AS",
-      "score": 70,
-      "p_win": 0.5672,
-      "p_min": 0.6,
-      "p_low": 0.5556,
-      "net_gain": null,
-      "min_net_gain": 40.0,
-      "proximity": 0.945,
-      "reason": "probability",
-      "weak_history": false
-    },
-    {
-      "ticker": "BMED.MI",
-      "score": 50,
-      "p_win": 0.567,
-      "p_min": 0.6,
-      "p_low": 0.5554,
-      "net_gain": null,
-      "min_net_gain": 40.0,
-      "proximity": 0.945,
       "reason": "probability",
       "weak_history": false
     }
