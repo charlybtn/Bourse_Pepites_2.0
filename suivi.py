@@ -21,6 +21,7 @@ ROOT = Path(__file__).resolve().parent
 DATA_FILE = ROOT / "suivi.json"
 BUDGET = float(os.getenv("BUDGET_PAR_TRADE", "250"))
 HORIZON = int(os.getenv("HORIZON", "30"))
+HISTORIQUE_CONTEXTE_SEANCES = 20
 LOG = logging.getLogger("suivi")
 
 
@@ -138,13 +139,15 @@ def _safe_symbol(symbol):
 
 def _history_for_ticker(ticker, offline_data_dir, cache_db):
     if offline_data_dir is not None:
-        path = offline_data_dir / "histories" / f"{_safe_symbol(ticker)}.csv.gz"
-        if not path.is_file():
-            return None
-        try:
-            return pd.read_csv(path, index_col=0, parse_dates=True, compression="gzip")
-        except Exception:
-            return None
+        for subdir in ("histories", "chosen"):
+            path = offline_data_dir / subdir / f"{_safe_symbol(ticker)}.csv.gz"
+            if not path.is_file():
+                continue
+            try:
+                return pd.read_csv(path, index_col=0, parse_dates=True, compression="gzip")
+            except Exception:
+                continue
+        return None
     if cache_db is not None and cache_db.exists():
         try:
             conn = sqlite3.connect(cache_db, timeout=20)
@@ -187,27 +190,39 @@ def actualiser_suivi(
                 frame = None
         if frame is None or frame.empty or "Close" not in frame.columns:
             continue
-        close_series = frame["Close"].dropna().tail(5)
+        close_series = frame["Close"].dropna().tail(HISTORIQUE_CONTEXTE_SEANCES + 5)
         if close_series.empty:
             continue
+        close_rows = []
+        for dt, val in close_series.items():
+            date_value = pd.Timestamp(dt)
+            close_rows.append((date_value.date().isoformat(), round(float(val), 3)))
 
         alert_day = str(alert.get("date_alerte", ""))[:10]
         session_rows = alert.setdefault("historique", [])
         if alert_day:
-            session_rows[:] = [row for row in session_rows if str(row[0]) >= alert_day]
+            contexte = [row for row in session_rows if str(row[0]) < alert_day]
+            apres = [row for row in session_rows if str(row[0]) >= alert_day]
+            known_context = {row[0] for row in contexte}
+            for date_str, val in close_rows:
+                if date_str < alert_day and date_str not in known_context:
+                    contexte.append([date_str, val])
+                    known_context.add(date_str)
+            contexte.sort(key=lambda x: x[0])
+            session_rows[:] = contexte[-HISTORIQUE_CONTEXTE_SEANCES:] + apres
+        else:
+            session_rows.sort(key=lambda x: x[0])
         known_dates = {row[0] for row in session_rows}
-        for dt, val in close_series.items():
-            date_value = pd.Timestamp(dt)
-            date_str = date_value.date().isoformat()
+        for date_str, val in close_rows:
             if alert_day and date_str < alert_day:
                 continue
             if date_str not in known_dates:
-                session_rows.append([date_str, round(float(val), 3)])
+                session_rows.append([date_str, val])
                 known_dates.add(date_str)
         if session_rows:
             session_rows.sort(key=lambda x: x[0])
             alert["prix_actuel"] = session_rows[-1][1]
-            alert["seances"] = len(session_rows)
+            alert["seances"] = sum(1 for row in session_rows if not alert_day or str(row[0]) >= alert_day)
 
         current_price = float(alert["prix_actuel"])
         target = float(alert.get("prix_cible", current_price * 1.2))

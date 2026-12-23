@@ -98,6 +98,31 @@ def test_evaluate_reads_chosen_folder_when_ticker_is_not_in_histories(offline):
     assert payload["actions"][0]["mois"] == "baisse"
 
 
+def test_actualiser_suivi_remplit_le_graphique_depuis_chosen(tmp_path, monkeypatch):
+    import suivi
+    data = tmp_path / "offline"
+    (data / "histories").mkdir(parents=True)
+    (data / "chosen").mkdir()
+    make_history(40, 0.004).to_csv(data / "chosen" / "STMPA.PA.csv.gz", compression="gzip")
+    suivi_file = tmp_path / "suivi.json"
+    monkeypatch.setattr(suivi, "DATA_FILE", suivi_file)
+    monkeypatch.delenv("GITHUB_TOKEN", raising=False)
+    monkeypatch.delenv("GITHUB_REPOSITORY", raising=False)
+    monkeypatch.setenv("GITHUB_WRITE_DEFER", "1")
+    alerte = {
+        "ticker": "STMPA.PA", "nom": "STMicroelectronics", "date_alerte": "2099-01-01T23:00:00+01:00",
+        "prix_alerte": 39.506, "prix_cible": 45.0, "prix_stop": 37.0, "quantite": 17, "horizon": 30,
+        "prix_actuel": 41.765, "seances": 0, "statut": "achat", "historique": [],
+    }
+    suivi_file.write_text(json.dumps({"alertes": [alerte], "maj": "2026-12-22T23:00:59+01:00"}), encoding="utf-8")
+    suivi.actualiser_suivi(offline_data_dir=data)
+    saved = json.loads(suivi_file.read_text(encoding="utf-8"))
+    position = saved["alertes"][0]
+    assert len(position["historique"]) == suivi.HISTORIQUE_CONTEXTE_SEANCES
+    assert position["seances"] == 0
+    assert position["prix_actuel"] == position["historique"][-1][1]
+
+
 def test_write_chosen_stocks_stats_creates_the_output_file(offline, monkeypatch):
     data, chosen = offline
     chosen.write_text(json.dumps({"tickers": ["HAUSSE.PA"]}), encoding="utf-8")
