@@ -46,11 +46,12 @@ Quota vérifications `a_verifier` | sans objet (file supprimée le 2026-12-18) |
 Lots de téléchargement | 25 tickers | `TAILLE_LOT_TELECHARGEMENT` (YAML)
 Taux de prélèvements | 18,6 % | `Config.tax_rate`
 Courtage modélisé | 0,35 % / transaction | `Config.commission_rate`
-`MIN_WIN_PROBABILITY` | 0,60 | barrière en dur
+`MIN_WIN_PROBABILITY` | 0,60 | barrière de base
+Paliers de probabilité par score | 55 → 0,59 ; 70 → 0,57 ; 85 → 0,56 ; 100 → 0,55 | `agents_bourse.PROBABILITY_SCORE_TIERS` (plancher 55 %)
 `TAUX_BORNE_BASSE_MIN` | 0,40 | barrière en dur
 `MIN_NET_GAIN_EUR` | 40 € | barrière en dur
 
-L'ISIN est facultatif : un titre est retenu même sans ISIN. En cas d'ISIN absent ou inconnu, les sources complémentaires restent consultées ; la déduplication par ISIN ne s'applique que lorsque l'ISIN est connu. Les critères du funnel final et les règles ATR ne doivent pas être assouplis.
+L'ISIN est facultatif : un titre est retenu même sans ISIN. En cas d'ISIN absent ou inconnu, les sources complémentaires restent consultées ; la déduplication par ISIN ne s'applique que lorsque l'ISIN est connu. Les critères du funnel final et les règles ATR ne doivent pas être assouplis, sauf la règle validée du 2026-12-23 : les paliers de probabilité selon le score technique. Le seuil de rentabilité reste toujours prioritaire.
 
 4. Description détaillée de chaque élément de l'archive
 

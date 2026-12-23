@@ -1,4 +1,9 @@
 Notes de déploiement (état actuel)
+
+---
+Note complémentaire (23/12/2026) — paliers de probabilité
+
+Règle validée : le seuil de probabilité baisse selon le score technique (55 → 0,59 ; 70 → 0,57 ; 85 → 0,56 ; 100 → 0,55 ; plancher 55 %). Le seuil de rentabilité (frais + 18,6 % + 5 points) reste prioritaire. Borne basse 0,40 et gain net 40 € inchangés. Simulation sur le run du 23/12 : 3 titres passent en plus (UNI.MC, 0A0X.L, DNQ.F), aucun n'atteint 40 € de gain net.
 Fichiers modifiés par cette série de corrections : agents_bourse.py, collect_market_data.py, persist_history.py, merge_shards.py, merge_universe.py (nouveau), reset_universe.py (nouveau), .github/workflows/bourse-pepites-memoire.yml, .github/workflows/bourse-pepites.yml, .github/workflows/tests/test_scanner_static.py, .github/workflows/tests/test_pipeline_robustness.py, README.md, AGENTS.md, CHANGELOG.md, NOTES_CORRECTIONS.md.
 Les fichiers d'état de progression actuels sont etat_scan_progression_shard0.json à etat_scan_progression_shard11.json (un par shard de collecte). Il n'existe plus de fichier etat_scan_progression.json unique.
 Premier run après déploiement : lancer manuellement Bourse Pepites Memoire, avec reset_all=true pour repartir proprement de zéro (efface poubelle, découverte, progression, fichiers JSON ; conserve les historiques SQLite). Les shards reconstruisent alors leur état à partir de la première génération d'univers commune.

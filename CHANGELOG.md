@@ -1,5 +1,15 @@
 # CHANGELOG — Bourse Pépites
 
+## [2026-12-23] — Paliers de probabilité selon le score
+
+- **Règle validée** : le seuil de probabilité baisse par paliers quand le score technique dépasse le minimum de 40 : 55 → 59 %, 70 → 57 %, 85 → 56 %, 100 → 55 %. L'intervalle 40–54 reste à 60 %. Le plancher est 55 %.
+- **Plancher économique** : le seuil ne descend jamais sous le seuil de rentabilité (`p_break_even + 0,05`, plafonné à 0,75).
+- **Inchangé** : borne basse statistique 0,40, gain net minimal 40 €, calcul sur le score technique.
+- **Télémétrie** : `derniere_execution.json` publie `probability_score_tiers` dans `config` ; `near_misses` affiche le seuil effectif `p_min`.
+- **Simulation sur le run précédent** : 3 titres passent en plus le filtre probabilité (UNI.MC, 0A0X.L, DNQ.F), aucun n'atteint 40 € de gain net. 0 alerte en plus.
+- **Docs** : README, AGENTS.md et GUIDE_COMPLET_DEPOT.md alignés.
+- **Tests** : paliers, plancher de rentabilité, borne basse et gain net verrouillés.
+
 ## [2026-12-23] — Seuil technique assoupli
 
 - **Moyenne 200 jours conservée** : le critère `cours au-dessus de la MM200` reste à 20 points, sans changement.

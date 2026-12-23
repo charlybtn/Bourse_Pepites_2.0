@@ -563,6 +563,47 @@ def test_github_write_writes_local_copy_on_success(monkeypatch, tmp_path):
     assert _json.loads(written.read_text(encoding="utf-8")) == {"new": True}
 
 
+def test_probability_tiers_follow_score():
+    import sys
+    sys.path.insert(0, str(ROOT))
+    import agents_bourse as bp
+    assert bp.probability_tier_min(0) == 0.60
+    assert bp.probability_tier_min(40) == 0.60
+    assert bp.probability_tier_min(54) == 0.60
+    assert bp.probability_tier_min(55) == 0.59
+    assert bp.probability_tier_min(69) == 0.59
+    assert bp.probability_tier_min(70) == 0.57
+    assert bp.probability_tier_min(84) == 0.57
+    assert bp.probability_tier_min(85) == 0.56
+    assert bp.probability_tier_min(99) == 0.56
+    assert bp.probability_tier_min(100) == 0.55
+    assert bp.probability_tier_min(150) == 0.55
+
+
+def test_probability_tier_never_goes_below_break_even():
+    import sys
+    sys.path.insert(0, str(ROOT))
+    import agents_bourse as bp
+    # Cible 10 %, stop 4 % : le seuil de rentabilité est sous les paliers.
+    assert round(bp.derive_probability_min_for_score(10.0, 4.0, 40), 4) == 0.60
+    assert round(bp.derive_probability_min_for_score(10.0, 4.0, 70), 4) == 0.57
+    assert round(bp.derive_probability_min_for_score(10.0, 4.0, 85), 4) == 0.56
+    assert round(bp.derive_probability_min_for_score(10.0, 4.0, 100), 4) == 0.55
+    # Cible 5 %, stop 5 % : le seuil de rentabilité reste au-dessus du palier 55 %.
+    stressed = (5.0 + 0.7) / (5.0 * (1 - 0.186) + 5.0) + 0.05
+    assert round(bp.derive_probability_min_for_score(5.0, 5.0, 100), 4) == round(min(0.75, stressed), 4)
+
+
+def test_probability_tiers_keep_lower_bound_and_net_gain():
+    import sys
+    sys.path.insert(0, str(ROOT))
+    import agents_bourse as bp
+    source = (ROOT / "agents_bourse.py").read_text(encoding="utf-8")
+    assert bp.CFG.lower_bound_min == 0.40
+    assert bp.CFG.min_net_gain_eur == 40.0
+    assert "derive_probability_min_for_score(target_pct, stop_pct, tech_score)" in source
+
+
 def test_github_delete_calls_api(monkeypatch):
     import sys
     sys.path.insert(0, str(ROOT))

@@ -170,6 +170,11 @@ def cache_connection():
 HISTORY_FULL_SESSIONS = 210
 HISTORY_WEAK_MIN_SESSIONS = env_int("HISTORIQUE_FAIBLE_MIN_SEANCES", 160, 60)
 
+# --- Paliers de probabilité selon le score technique (règle du 2026-12-23) ---
+# Un score élevé abaisse le seuil de probabilité, sans jamais passer sous le
+# seuil de rentabilité (frais + prélèvements + 5 points) ni sous 55 %.
+PROBABILITY_SCORE_TIERS = ((100, 0.55), (85, 0.56), (70, 0.57), (55, 0.59))
+
 def history_shortage_reason(sessions):
     """Raison d'échec d'un historique sous le plancher, avec tranche de longueur (diagnostic)."""
     if sessions <= 0:
@@ -968,6 +973,25 @@ def derive_probability_min(target_pct, stop_pct):
         return CFG.min_win_probability
     p_break_even = (stop_pct + round_fees_pct) / denom
     return min(0.75, max(CFG.min_win_probability, p_break_even + 0.05))
+
+def probability_tier_min(score):
+    """Seuil de probabilité minimal selon le score technique (40 -> 0,60 ; 100 -> 0,55)."""
+    for score_min, p_min in PROBABILITY_SCORE_TIERS:
+        if score >= score_min:
+            return p_min
+    return CFG.min_win_probability
+
+def derive_probability_min_for_score(target_pct, stop_pct, score):
+    """Seuil de probabilité effectif : palier du score, sans passer sous le seuil de rentabilité."""
+    if CFG.probability_min > 0:
+        return max(CFG.min_win_probability, CFG.probability_min)
+    round_fees_pct = CFG.commission_rate * 2 * 100
+    denom = target_pct * (1 - CFG.tax_rate) + stop_pct
+    tier_min = probability_tier_min(score)
+    if denom <= 0:
+        return tier_min
+    p_break_even = (stop_pct + round_fees_pct) / denom
+    return min(0.75, max(tier_min, p_break_even + 0.05))
 
 def clean_history(frame, drop_partial_last=True):
     if frame is None or frame.empty:
@@ -2409,6 +2433,7 @@ def write_telemetry(n_candidates, n_histories, n_scored, n_alerts, alerts, t0, e
             "lower_bound_min": CFG.lower_bound_min,
             "min_net_gain_eur": CFG.min_net_gain_eur,
             "min_win_probability": CFG.min_win_probability,
+            "probability_score_tiers": [{"score_min": s, "p_min": p} for s, p in PROBABILITY_SCORE_TIERS],
         },
     }
     try:
@@ -2901,7 +2926,7 @@ def run_scan(args):
                 count("no_bootstrap")
                 remember_rejection(rejected_this_run, ticker, "no_bootstrap")
                 continue
-            p_min = derive_probability_min(target_pct, stop_pct)
+            p_min = derive_probability_min_for_score(target_pct, stop_pct, tech_score)
             if boot["p_win"] < p_min or boot["p_low"] < CFG.lower_bound_min:
                 count("below_probability_or_lower_bound")
                 remember_rejection(rejected_this_run, ticker, "below_probability_or_lower_bound")
