@@ -1,32 +1,32 @@
 {
-  "run_at": "2026-12-23T06:50:51.963106+01:00",
-  "heure_paris": "2026-12-23T06:50:51.963112+01:00",
-  "duration_s": 11.54,
-  "n_candidates": 1373,
-  "n_histories": 1373,
-  "historiques_recus": 1373,
+  "run_at": "2026-12-23T08:19:44.283089+01:00",
+  "heure_paris": "2026-12-23T08:19:44.283096+01:00",
+  "duration_s": 19.26,
+  "n_candidates": 1371,
+  "n_histories": 1371,
+  "historiques_recus": 1371,
   "n_scored": 0,
   "n_alerts": 0,
-  "n_incomplete_processed": 152,
+  "n_incomplete_processed": 149,
   "stats": {
-    "below_probability_or_lower_bound": 797,
-    "below_technical_score": 571,
+    "below_probability_or_lower_bound": 1043,
+    "below_technical_score": 322,
     "net_gain_feasible": 44,
-    "passed_probability": 5,
-    "below_min_net_gain": 5
+    "passed_probability": 6,
+    "below_min_net_gain": 6
   },
   "audit": {
     "funnel": {
       "history_stale": 0,
       "no_indicators": 0,
-      "below_technical_score": 571,
+      "below_technical_score": 322,
       "no_bootstrap": 0,
-      "below_probability_or_lower_bound": 797,
-      "passed_probability": 5,
-      "below_min_net_gain": 5,
+      "below_probability_or_lower_bound": 1043,
+      "passed_probability": 6,
+      "below_min_net_gain": 6,
       "spam_filtered": 0
     },
-    "analysed_with_indicators": 1373,
+    "analysed_with_indicators": 1371,
     "potential_net_gain_eur": {
       "min": 4.5,
       "median": 13.07,
@@ -39,8 +39,20 @@
   "alerts": [],
   "near_misses": [
     {
+      "ticker": "CPK.F",
+      "score": 45,
+      "p_win": 0.5948,
+      "p_min": 0.6,
+      "p_low": 0.5833,
+      "net_gain": null,
+      "min_net_gain": 40.0,
+      "proximity": 0.991,
+      "reason": "probability",
+      "weak_history": true
+    },
+    {
       "ticker": "UNI.MC",
-      "score": 70,
+      "score": 85,
       "p_win": 0.5914,
       "p_min": 0.6,
       "p_low": 0.5799,
@@ -59,6 +71,18 @@
       "net_gain": null,
       "min_net_gain": 40.0,
       "proximity": 0.978,
+      "reason": "probability",
+      "weak_history": false
+    },
+    {
+      "ticker": "0N4I.L",
+      "score": 40,
+      "p_win": 0.5826,
+      "p_min": 0.6,
+      "p_low": 0.5711,
+      "net_gain": null,
+      "min_net_gain": 40.0,
+      "proximity": 0.971,
       "reason": "probability",
       "weak_history": false
     },
@@ -87,6 +111,30 @@
       "weak_history": false
     },
     {
+      "ticker": "BAMNB.AS",
+      "score": 45,
+      "p_win": 0.5724,
+      "p_min": 0.6,
+      "p_low": 0.5609,
+      "net_gain": null,
+      "min_net_gain": 40.0,
+      "proximity": 0.954,
+      "reason": "probability",
+      "weak_history": false
+    },
+    {
+      "ticker": "BPE.MI",
+      "score": 40,
+      "p_win": 0.5724,
+      "p_min": 0.6,
+      "p_low": 0.5609,
+      "net_gain": null,
+      "min_net_gain": 40.0,
+      "proximity": 0.954,
+      "reason": "probability",
+      "weak_history": false
+    },
+    {
       "ticker": "ENGI.PA",
       "score": 55,
       "p_win": 0.5698,
@@ -107,54 +155,6 @@
       "net_gain": null,
       "min_net_gain": 40.0,
       "proximity": 0.945,
-      "reason": "probability",
-      "weak_history": false
-    },
-    {
-      "ticker": "BMED.MI",
-      "score": 50,
-      "p_win": 0.567,
-      "p_min": 0.6,
-      "p_low": 0.5554,
-      "net_gain": null,
-      "min_net_gain": 40.0,
-      "proximity": 0.945,
-      "reason": "probability",
-      "weak_history": false
-    },
-    {
-      "ticker": "BCP.LS",
-      "score": 70,
-      "p_win": 0.5666,
-      "p_min": 0.6,
-      "p_low": 0.555,
-      "net_gain": null,
-      "min_net_gain": 40.0,
-      "proximity": 0.944,
-      "reason": "probability",
-      "weak_history": false
-    },
-    {
-      "ticker": "EDP.LS",
-      "score": 70,
-      "p_win": 0.5656,
-      "p_min": 0.6,
-      "p_low": 0.554,
-      "net_gain": null,
-      "min_net_gain": 40.0,
-      "proximity": 0.943,
-      "reason": "probability",
-      "weak_history": false
-    },
-    {
-      "ticker": "PKY1.F",
-      "score": 50,
-      "p_win": 0.5648,
-      "p_min": 0.6,
-      "p_low": 0.5532,
-      "net_gain": null,
-      "min_net_gain": 40.0,
-      "proximity": 0.941,
       "reason": "probability",
       "weak_history": false
     }
