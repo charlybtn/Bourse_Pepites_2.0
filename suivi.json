@@ -13,8 +13,8 @@
    "strategie": "explosif",
    "prix_achat_max": 39.506,
    "duree_estimee_seances": 15,
-   "prix_actuel": 41.765,
-   "seances": 1,
+   "prix_actuel": 41.92,
+   "seances": 2,
    "statut": "achat",
    "historique": [
     [
@@ -100,12 +100,16 @@
     [
      "2026-12-22",
      41.765
+    ],
+    [
+     "2026-12-23",
+     41.92
     ]
    ],
    "p_win": null,
    "p_low": null
   }
  ],
- "maj": "2026-12-24T09:21:28.577069+01:00",
+ "maj": "2026-12-24T09:36:09.627619+01:00",
  "collecte_maj": "2026-12-24T09:34:01.485831+01:00"
 }
