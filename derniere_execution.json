@@ -1,27 +1,27 @@
 {
-  "run_at": "2026-12-24T03:30:42.570894+01:00",
-  "heure_paris": "2026-12-24T03:30:42.570902+01:00",
-  "duration_s": 18.31,
+  "run_at": "2026-12-24T03:35:57.857371+01:00",
+  "heure_paris": "2026-12-24T03:35:57.857378+01:00",
+  "duration_s": 12.61,
   "n_candidates": 1257,
   "n_histories": 1257,
   "historiques_recus": 1257,
   "n_scored": 0,
   "n_alerts": 0,
-  "n_incomplete_processed": 127,
+  "n_incomplete_processed": 131,
   "stats": {
     "passed_probability": 13,
     "below_min_net_gain": 13,
-    "below_technical_score": 254,
-    "below_probability_or_lower_bound": 990,
+    "below_technical_score": 255,
+    "below_probability_or_lower_bound": 989,
     "net_gain_feasible": 44
   },
   "audit": {
     "funnel": {
       "history_stale": 0,
       "no_indicators": 0,
-      "below_technical_score": 254,
+      "below_technical_score": 255,
       "no_bootstrap": 0,
-      "below_probability_or_lower_bound": 990,
+      "below_probability_or_lower_bound": 989,
       "passed_probability": 13,
       "below_min_net_gain": 13,
       "spam_filtered": 0
@@ -29,7 +29,7 @@
     "analysed_with_indicators": 1257,
     "potential_net_gain_eur": {
       "min": 4.52,
-      "median": 12.59,
+      "median": 12.55,
       "max": 128.24,
       "at_least_min_net_gain": 44,
       "min_net_gain_required": 40.0
@@ -111,18 +111,6 @@
       "weak_history": false
     },
     {
-      "ticker": "0N4I.L",
-      "score": 40,
-      "p_win": 0.5826,
-      "p_min": 0.6,
-      "p_low": 0.5711,
-      "net_gain": null,
-      "min_net_gain": 40.0,
-      "proximity": 0.971,
-      "reason": "probability",
-      "weak_history": false
-    },
-    {
       "ticker": "0DXU.L",
       "score": 70,
       "p_win": 0.5546,
@@ -155,6 +143,18 @@
       "net_gain": null,
       "min_net_gain": 40.0,
       "proximity": 0.968,
+      "reason": "probability",
+      "weak_history": false
+    },
+    {
+      "ticker": "RWE.DE",
+      "score": 70,
+      "p_win": 0.5642,
+      "p_min": 0.5872,
+      "p_low": 0.5526,
+      "net_gain": null,
+      "min_net_gain": 40.0,
+      "proximity": 0.961,
       "reason": "probability",
       "weak_history": false
     }
