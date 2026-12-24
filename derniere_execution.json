@@ -1,16 +1,16 @@
 {
-  "run_at": "2026-12-24T14:43:54.520802+01:00",
-  "heure_paris": "2026-12-24T14:43:54.520811+01:00",
-  "duration_s": 22.91,
-  "n_candidates": 1605,
-  "n_histories": 1605,
-  "historiques_recus": 1605,
+  "run_at": "2026-12-24T15:06:17.815150+01:00",
+  "heure_paris": "2026-12-24T15:06:17.815157+01:00",
+  "duration_s": 13.7,
+  "n_candidates": 1563,
+  "n_histories": 1563,
+  "historiques_recus": 1563,
   "n_scored": 0,
   "n_alerts": 0,
-  "n_incomplete_processed": 151,
+  "n_incomplete_processed": 154,
   "stats": {
-    "below_probability_or_lower_bound": 1282,
-    "below_technical_score": 310,
+    "below_probability_or_lower_bound": 1246,
+    "below_technical_score": 304,
     "passed_probability": 13,
     "below_min_net_gain": 13,
     "net_gain_feasible": 53
@@ -19,17 +19,17 @@
     "funnel": {
       "history_stale": 0,
       "no_indicators": 0,
-      "below_technical_score": 310,
+      "below_technical_score": 304,
       "no_bootstrap": 0,
-      "below_probability_or_lower_bound": 1282,
+      "below_probability_or_lower_bound": 1246,
       "passed_probability": 13,
       "below_min_net_gain": 13,
       "spam_filtered": 0
     },
-    "analysed_with_indicators": 1605,
+    "analysed_with_indicators": 1563,
     "potential_net_gain_eur": {
       "min": 4.51,
-      "median": 13.18,
+      "median": 13.2,
       "max": 147.47,
       "at_least_min_net_gain": 53,
       "min_net_gain_required": 40.0
@@ -47,18 +47,6 @@
       "net_gain": null,
       "min_net_gain": 40.0,
       "proximity": 0.993,
-      "reason": "probability",
-      "weak_history": false
-    },
-    {
-      "ticker": "TRE.MC",
-      "score": 75,
-      "p_win": 0.5654,
-      "p_min": 0.57,
-      "p_low": 0.5538,
-      "net_gain": null,
-      "min_net_gain": 40.0,
-      "proximity": 0.992,
       "reason": "probability",
       "weak_history": false
     },
@@ -135,18 +123,6 @@
       "weak_history": false
     },
     {
-      "ticker": "BIRG.IR",
-      "score": 70,
-      "p_win": 0.553,
-      "p_min": 0.57,
-      "p_low": 0.5414,
-      "net_gain": null,
-      "min_net_gain": 40.0,
-      "proximity": 0.97,
-      "reason": "probability",
-      "weak_history": false
-    },
-    {
       "ticker": "BAMNB.AS",
       "score": 60,
       "p_win": 0.5714,
@@ -155,6 +131,30 @@
       "net_gain": null,
       "min_net_gain": 40.0,
       "proximity": 0.968,
+      "reason": "probability",
+      "weak_history": false
+    },
+    {
+      "ticker": "ORNAV.HE",
+      "score": 45,
+      "p_win": 0.5802,
+      "p_min": 0.6,
+      "p_low": 0.5687,
+      "net_gain": null,
+      "min_net_gain": 40.0,
+      "proximity": 0.967,
+      "reason": "probability",
+      "weak_history": false
+    },
+    {
+      "ticker": "ASRNL.AS",
+      "score": 70,
+      "p_win": 0.5578,
+      "p_min": 0.5775,
+      "p_low": 0.5462,
+      "net_gain": null,
+      "min_net_gain": 40.0,
+      "proximity": 0.966,
       "reason": "probability",
       "weak_history": false
     }
