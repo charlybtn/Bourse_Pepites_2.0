@@ -1,43 +1,67 @@
 {
-  "run_at": "2026-12-24T12:50:51.349409+01:00",
-  "heure_paris": "2026-12-24T12:50:51.349417+01:00",
-  "duration_s": 15.96,
-  "n_candidates": 1255,
-  "n_histories": 1255,
-  "historiques_recus": 1255,
+  "run_at": "2026-12-24T14:43:54.520802+01:00",
+  "heure_paris": "2026-12-24T14:43:54.520811+01:00",
+  "duration_s": 22.91,
+  "n_candidates": 1605,
+  "n_histories": 1605,
+  "historiques_recus": 1605,
   "n_scored": 0,
   "n_alerts": 0,
-  "n_incomplete_processed": 129,
+  "n_incomplete_processed": 151,
   "stats": {
+    "below_probability_or_lower_bound": 1282,
+    "below_technical_score": 310,
     "passed_probability": 13,
     "below_min_net_gain": 13,
-    "below_technical_score": 228,
-    "below_probability_or_lower_bound": 1014,
-    "net_gain_feasible": 37
+    "net_gain_feasible": 53
   },
   "audit": {
     "funnel": {
       "history_stale": 0,
       "no_indicators": 0,
-      "below_technical_score": 228,
+      "below_technical_score": 310,
       "no_bootstrap": 0,
-      "below_probability_or_lower_bound": 1014,
+      "below_probability_or_lower_bound": 1282,
       "passed_probability": 13,
       "below_min_net_gain": 13,
       "spam_filtered": 0
     },
-    "analysed_with_indicators": 1255,
+    "analysed_with_indicators": 1605,
     "potential_net_gain_eur": {
       "min": 4.51,
-      "median": 12.25,
+      "median": 13.18,
       "max": 147.47,
-      "at_least_min_net_gain": 37,
+      "at_least_min_net_gain": 53,
       "min_net_gain_required": 40.0
     }
   },
   "errors": {},
   "alerts": [],
   "near_misses": [
+    {
+      "ticker": "HF6.F",
+      "score": 70,
+      "p_win": 0.5658,
+      "p_min": 0.57,
+      "p_low": 0.5542,
+      "net_gain": null,
+      "min_net_gain": 40.0,
+      "proximity": 0.993,
+      "reason": "probability",
+      "weak_history": false
+    },
+    {
+      "ticker": "TRE.MC",
+      "score": 75,
+      "p_win": 0.5654,
+      "p_min": 0.57,
+      "p_low": 0.5538,
+      "net_gain": null,
+      "min_net_gain": 40.0,
+      "proximity": 0.992,
+      "reason": "probability",
+      "weak_history": false
+    },
     {
       "ticker": "BMED.MI",
       "score": 70,
@@ -87,6 +111,18 @@
       "weak_history": false
     },
     {
+      "ticker": "TIT.MI",
+      "score": 40,
+      "p_win": 0.5838,
+      "p_min": 0.6,
+      "p_low": 0.5723,
+      "net_gain": null,
+      "min_net_gain": 40.0,
+      "proximity": 0.973,
+      "reason": "probability",
+      "weak_history": false
+    },
+    {
       "ticker": "ELI.BR",
       "score": 45,
       "p_win": 0.5824,
@@ -99,16 +135,16 @@
       "weak_history": false
     },
     {
-      "ticker": "0DXU.L",
+      "ticker": "BIRG.IR",
       "score": 70,
-      "p_win": 0.5546,
-      "p_min": 0.5715,
-      "p_low": 0.543,
+      "p_win": 0.553,
+      "p_min": 0.57,
+      "p_low": 0.5414,
       "net_gain": null,
       "min_net_gain": 40.0,
       "proximity": 0.97,
       "reason": "probability",
-      "weak_history": true
+      "weak_history": false
     },
     {
       "ticker": "BAMNB.AS",
@@ -119,42 +155,6 @@
       "net_gain": null,
       "min_net_gain": 40.0,
       "proximity": 0.968,
-      "reason": "probability",
-      "weak_history": false
-    },
-    {
-      "ticker": "ORNAV.HE",
-      "score": 45,
-      "p_win": 0.5802,
-      "p_min": 0.6,
-      "p_low": 0.5687,
-      "net_gain": null,
-      "min_net_gain": 40.0,
-      "proximity": 0.967,
-      "reason": "probability",
-      "weak_history": false
-    },
-    {
-      "ticker": "ASRNL.AS",
-      "score": 70,
-      "p_win": 0.5578,
-      "p_min": 0.5775,
-      "p_low": 0.5462,
-      "net_gain": null,
-      "min_net_gain": 40.0,
-      "proximity": 0.966,
-      "reason": "probability",
-      "weak_history": false
-    },
-    {
-      "ticker": "NOS.LS",
-      "score": 75,
-      "p_win": 0.563,
-      "p_min": 0.5842,
-      "p_low": 0.5514,
-      "net_gain": null,
-      "min_net_gain": 40.0,
-      "proximity": 0.964,
       "reason": "probability",
       "weak_history": false
     }
