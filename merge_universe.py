@@ -174,13 +174,16 @@ def merge(shards_dir, output_dir, expected_shards=12):
         return {"ok": False, "reason": "aucun_shard", "missing": missing}
 
     generation_ids = sorted({str(p.get("generation_id")) for _, p in shard_payloads})
-    if len(generation_ids) > 1:
-        LOG.warning("Plusieurs generation_id détectés : %s — on garde le plus fréquent", generation_ids)
+    generation_conflict = len(generation_ids) > 1
+    divergent_shards = []
+    if generation_conflict:
+        # Règle 2026-12-24 : aucun shard divergent n'est écarté en silence.
+        # Tous les shards sont fusionnés et le statut est forcé à incomplete.
         from collections import Counter
         generation_ids_by_freq = Counter(str(p.get("generation_id")) for _, p in shard_payloads)
-        dominant_gen = generation_ids_by_freq.most_common(1)[0][0]
-        shard_payloads = [(i, p) for i, p in shard_payloads if str(p.get("generation_id")) == dominant_gen]
-        generation_id = dominant_gen
+        generation_id = generation_ids_by_freq.most_common(1)[0][0]
+        divergent_shards = sorted(i for i, p in shard_payloads if str(p.get("generation_id")) != generation_id)
+        LOG.warning("Plusieurs generation_id détectés : %s — shards divergents %s conservés, statut forcé à incomplete (génération retenue : %s)", generation_ids, divergent_shards, generation_id)
     else:
         generation_id = generation_ids[0]
 
@@ -314,6 +317,8 @@ def merge(shards_dir, output_dir, expected_shards=12):
     else:
         all_shards_complete = all(p.get("collection_complete") for _, p in shard_payloads)
         status = "complete" if (all_shards_complete and not missing) else "incomplete"
+    if generation_conflict:
+        status = "incomplete"
 
     # 6) Reconstruire les "memory" consolidés (pour import dans load_shard_universe)
     memory = {"trash": [], "isin": [], "isin_lookup": []}
@@ -355,6 +360,9 @@ def merge(shards_dir, output_dir, expected_shards=12):
         "shards_received": len(shard_payloads),
         "shards_expected": expected_shards,
         "shards_missing": missing,
+        "generation_ids": generation_ids,
+        "generation_conflict": generation_conflict,
+        "divergent_shards": divergent_shards,
         "recovered_bands": recovered_bands,
         "recovered_symbols": recovered_symbols,
         "euronext_discovery": euronext_stats,
@@ -371,6 +379,9 @@ def merge(shards_dir, output_dir, expected_shards=12):
         "shards_received": len(shard_payloads),
         "shards_expected": expected_shards,
         "shards_missing": missing,
+        "generation_ids": generation_ids,
+        "generation_conflict": generation_conflict,
+        "divergent_shards": divergent_shards,
         "recovered_bands": recovered_bands,
         "recovered_symbols": recovered_symbols,
         "euronext_discovery": euronext_stats,

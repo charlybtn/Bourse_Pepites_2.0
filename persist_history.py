@@ -94,9 +94,11 @@ def _prefer_remote(local, remote):
 
 
 def _merge_missing_rows(base_path, other_path):
-    """Fusion transactionnelle : ajoute les lignes absentes de base et ne remplace que par une ligne plus récente."""
+    """Fusion transactionnelle : ajoute les lignes absentes de base et ne remplace que par une ligne plus récente.
+    Une table ignorée (colonnes divergentes, clé primaire ou colonne de fraîcheur absente) est signalée."""
     conn = sqlite3.connect(base_path)
     merged = {}
+    skipped = []
     try:
         conn.execute("ATTACH DATABASE ? AS other", (str(other_path),))
         base_tables = {row[0] for row in conn.execute("SELECT name FROM main.sqlite_master WHERE type='table'").fetchall()}
@@ -110,6 +112,7 @@ def _merge_missing_rows(base_path, other_path):
             other_cols = [row[1] for row in conn.execute(f"PRAGMA other.table_info({table})").fetchall()]
             pk_cols = [row[1] for row in sorted(base_info, key=lambda r: r[5]) if row[5] > 0]
             if base_cols != other_cols or not pk_cols or stamp not in base_cols:
+                skipped.append((table, base_cols, other_cols, pk_cols, stamp))
                 continue
             cols = ", ".join(base_cols)
             updates = ", ".join(f"{c}=excluded.{c}" for c in base_cols if c not in pk_cols)
@@ -126,6 +129,13 @@ def _merge_missing_rows(base_path, other_path):
         raise
     finally:
         conn.close()
+    for table, base_cols, other_cols, pk_cols, stamp in skipped:
+        if base_cols != other_cols:
+            print(f"Fusion partielle : table {table} ignorée (colonnes différentes : base={base_cols}, autre={other_cols}).", file=sys.stderr)
+        elif not pk_cols:
+            print(f"Fusion partielle : table {table} ignorée (clé primaire absente).", file=sys.stderr)
+        else:
+            print(f"Fusion partielle : table {table} ignorée (colonne de fraîcheur {stamp} absente).", file=sys.stderr)
     return merged
 
 

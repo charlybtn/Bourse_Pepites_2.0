@@ -34,17 +34,20 @@ def _write_deferred():
 
 
 def _read():
-    if not DATA_FILE.exists():
-        return {"alertes": [], "maj": _now().isoformat()}, None
-    try:
-        data = json.loads(DATA_FILE.read_text(encoding="utf-8"))
-    except Exception:
+    local_exists = DATA_FILE.exists()
+    if local_exists:
+        try:
+            data = json.loads(DATA_FILE.read_text(encoding="utf-8"))
+        except Exception:
+            data = {"alertes": [], "maj": _now().isoformat()}
+    else:
         data = {"alertes": [], "maj": _now().isoformat()}
 
     sha = None
-    if _write_deferred():
+    if _write_deferred() and local_exists:
         # En écriture différée, le fichier local fait foi : relire GitHub écraserait
-        # les ajouts faits plus tôt dans le même run.
+        # les ajouts faits plus tôt dans le même run. S'il est absent, la lecture
+        # distante reste autorisée (le mode différé ne bloque que l'écriture).
         return data, sha
     token = os.getenv("GITHUB_TOKEN")
     repo = os.getenv("GITHUB_REPOSITORY")
