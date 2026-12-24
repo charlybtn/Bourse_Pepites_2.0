@@ -1,7 +1,7 @@
 {
-  "run_at": "2026-12-24T03:51:52.582174+01:00",
-  "heure_paris": "2026-12-24T03:51:52.582181+01:00",
-  "duration_s": 18.51,
+  "run_at": "2026-12-24T09:06:27.238471+01:00",
+  "heure_paris": "2026-12-24T09:06:27.238479+01:00",
+  "duration_s": 13.77,
   "n_candidates": 1258,
   "n_histories": 1258,
   "historiques_recus": 1258,
@@ -11,17 +11,17 @@
   "stats": {
     "passed_probability": 13,
     "below_min_net_gain": 13,
-    "below_technical_score": 257,
-    "below_probability_or_lower_bound": 988,
+    "below_technical_score": 256,
+    "below_probability_or_lower_bound": 989,
     "net_gain_feasible": 43
   },
   "audit": {
     "funnel": {
       "history_stale": 0,
       "no_indicators": 0,
-      "below_technical_score": 257,
+      "below_technical_score": 256,
       "no_bootstrap": 0,
-      "below_probability_or_lower_bound": 988,
+      "below_probability_or_lower_bound": 989,
       "passed_probability": 13,
       "below_min_net_gain": 13,
       "spam_filtered": 0
@@ -29,7 +29,7 @@
     "analysed_with_indicators": 1258,
     "potential_net_gain_eur": {
       "min": 4.52,
-      "median": 12.55,
+      "median": 12.54,
       "max": 128.24,
       "at_least_min_net_gain": 43,
       "min_net_gain_required": 40.0
@@ -137,12 +137,12 @@
     {
       "ticker": "SAB.MC",
       "score": 70,
-      "p_win": 0.5532,
-      "p_min": 0.5712,
-      "p_low": 0.5416,
+      "p_win": 0.553,
+      "p_min": 0.5741,
+      "p_low": 0.5414,
       "net_gain": null,
       "min_net_gain": 40.0,
-      "proximity": 0.968,
+      "proximity": 0.963,
       "reason": "probability",
       "weak_history": false
     },
