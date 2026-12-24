@@ -9,7 +9,9 @@ Nouveau départ sur un dépôt neuf, sans l'historique Git de l'ancien dépôt. 
 2. **Cache Actions allégé et cache pip.** Le cache Actions ne contient plus `cache_bourse.sqlite3` : la base est persistée uniquement sur les branches `history-store-*`. Le cache Actions garde `yahoo_cooldown.json`, `.yfinance_tz_cache/` et `.yfinance_parquet_cache/`. `cache: pip` est activé dans tous les jobs qui installent les dépendances. Le timeout de `discover-universe` passe à 90 minutes pour couvrir son `--max-runtime 60` (il était à 30 minutes).
 3. **Télémétrie d'audit du funnel.** `derniere_execution.json` contient un bloc `audit` : compteurs du funnel (`below_technical_score`, `below_probability_or_lower_bound`, `passed_probability`, `below_min_net_gain`, etc.) et statistiques du gain net potentiel (`min`, `median`, `max`, nombre de titres qui atteignent `min_net_gain_required`). Aucun seuil n'est modifié.
 
-Corrections du 2026-12-23 : la progression d'un shard est relue depuis `discovery_state` (`progress:<fichier>`) quand le fichier local est absent ; les nouveaux candidats sont triés sans historique d'abord, puis historique le plus ancien ; en écriture différée, `suivi._read` lit seulement le fichier local et l'expiration des alertes compte `seances` (séances depuis la date d'alerte).
+Corrections du 2026-12-23 : la progression d'un shard est relue depuis `discovery_state` (`progress:<fichier>`) quand le fichier local est absent ; les nouveaux candidats sont triés sans historique d'abord, puis historique le plus ancien ; l'expiration des alertes compte `seances` (séances depuis la date d'alerte).
+
+Corrections du 2026-12-24 (rapport DeepSeek) : en écriture différée, `suivi._read` lit le fichier local quand il existe et le fichier distant quand il est absent ; `merge_universe.py` conserve tous les shards même si les `generation_id` diffèrent et force alors `discovery_status = incomplete` ; une table ignorée par la fusion de `persist_history.py` (schéma différent) est signalée sur la sortie d'erreur.
 
 Les fichiers d'état (`etat_scan_progression_shard*.json`, `memoire_rejets_24h.json`, `memoire_alertes.json`, `derniere_execution.json`, `suivi.json`) partent de valeurs vides dans ce nouveau dépôt.
 
@@ -43,11 +45,12 @@ Les 12 bandes sont contiguës et couvrent [1, 250] € :
 
 Chaque shard écrit `universe_data/universe_shard_N.json` et `universe_manifest_shard_N.json`. Le merge (`merge_universe.py`) :
 
-- vérifie l'unicité de `generation_id` (les 12 shards partagent `${{ github.run_id }}`) ;
+- contrôle les `generation_id` (les 12 shards partagent `${{ github.run_id }}`). En cas de divergence, il conserve tous les shards, retient le plus fréquent et force `discovery_status = incomplete` (`generation_ids`, `generation_conflict`, `divergent_shards`) ;
 - applique `trash_updates`, `isin_updates`, `isin_lookup_updates` en SQLite dans la base `history-store-discovery` (restaurée avant, sauvegardée après par le workflow) ;
 - déduplique candidats + symbols + incomplete_symbols (ISIN connu, sinon nom normalisé ≥ 4 caractères sans fusionner deux ISIN différents) ;
 - somme les compteurs `diagnostics` ;
-- écrit `universe.json` avec `discovery_status = complete` uniquement si les 12 shards sont présents et tous complets ; sinon `incomplete` avec `shards_missing`.
+- remplit une bande manquante ou incomplète avec le dernier résultat complet enregistré dans `discovery_state` (cache de 7 jours, champs `recovered_bands` et `recovered_symbols`) ;
+- écrit `universe.json` avec `discovery_status = complete` uniquement si toutes les bandes sont couvertes (complètes ce run ou reprises du cache) et sans divergence de `generation_id` ; sinon `incomplete` avec `shards_missing`.
 
 En mode mono (legacy, `total_shards=1`), le comportement d'origine est conservé (une seule passe, 6 bandes classiques).
 

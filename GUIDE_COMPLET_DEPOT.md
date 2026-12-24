@@ -1,6 +1,6 @@
 Guide complet du dépôt Bourse Pépites
 
-Ce guide décrit les éléments présents dans l'archive Bourse_Pepites-main (11).zip et explique leur rôle. Les fichiers de données évoluent à chaque exécution ; les exemples de contenu décrivent leur fonction, pas des valeurs permanentes.
+Ce guide décrit les éléments présents dans le dépôt Bourse Pépites 2.0 (`charlybtn/Bourse_Pepites_2.0`, branche main) et explique leur rôle. Les fichiers de données évoluent à chaque exécution ; les exemples de contenu décrivent leur fonction, pas des valeurs permanentes.
 
 > ⚠️ **Documentation de référence** : en cas de désaccord entre ce guide et
 > `AGENTS.md` (section 2 bis) ou les workflows YAML, **faire foi** :
@@ -42,7 +42,7 @@ TTL fondamentaux/actualités | 48 heures | `agents_bourse.CACHE_TTL_HOURS`
 Rafraîchissement cible | 3 heures | `agents_bourse.HISTORY_REFRESH_HOURS`
 Pause minimale Yahoo | 2 secondes | `YAHOO_INTERVALLE_MIN_SECONDES` (YAML workflows)
 Simulations Monte-Carlo | 5 000 | `Config.simulations`
-Quota vérifications `a_verifier` | sans objet (file supprimée le 2026-12-18) | `VERIFICATION_MAX_PAR_RUN` (variable YAML résiduelle)
+Quota vérifications `a_verifier` | sans objet (file supprimée le 2026-12-18) | variable retirée des workflows
 Lots de téléchargement | 25 tickers | `TAILLE_LOT_TELECHARGEMENT` (YAML)
 Taux de prélèvements | 18,6 % | `Config.tax_rate`
 Courtage modélisé | 0,35 % / transaction | `Config.commission_rate`
@@ -62,7 +62,7 @@ Répertoire de configuration GitHub. Il contient les workflows exécutés par Gi
 Répertoire des workflows YAML. Il décrit les déclencheurs, permissions, environnements, dépendances, commandes, durées maximales et sauvegardes.
 
 .github/workflows/bourse-pepites-memoire.yml
-Workflow du run 1. Il enchaîne quatre jobs : tests bloquants, discover-universe (une seule découverte du screener), collect (12 shards en parallèle, chacun consommant l'artefact d'univers), merge (fusion des 12 artefacts). Il récupère le dépôt, restaure le cache Actions et la base permanente, installe Python et les dépendances, exécute les tests, lance collect_market_data.py, sauvegarde SQLite puis publie l'artefact bourse-pepites-market-data.
+Workflow du run 1. Il enchaîne six jobs : tests bloquants, reset-universe (conditionnel), discover-universe (découverte en 12 shards, une bande de prix par shard), merge-universe (fusion des 12 shards de découverte), collect (12 shards en parallèle, chacun consommant l'artefact d'univers), merge (fusion des 12 artefacts). Il récupère le dépôt, restaure le cache Actions et la base permanente, installe Python et les dépendances, exécute les tests, lance collect_market_data.py, sauvegarde SQLite puis publie l'artefact bourse-pepites-market-data.
 
 .github/workflows/bourse-pepites.yml
 Workflow du run 2. Il récupère l'artefact du run mémoire source (workflow_run ou workflow_dispatch avec memory_run_id optionnel), vérifie le manifeste et les historiques, installe les dépendances et exécute agents_bourse.py en mode hors ligne. Il sauvegarde ensuite les fichiers de suivi. Le scanner est limité à 300 minutes ; le job a 330 minutes.
@@ -137,7 +137,7 @@ memoire_rejets_24h.json
 ⚠️ **Nom historique** : le TTL réel est de 30 jours (`REJECTION_TTL_HOURS = 30 * 24`), pas 24 h. Mémoire de rejets du **scanner final** (différent de trash_memory qui concerne les préfiltres). Ne pas renommer sans coordination avec les workflows et tests.
 
 requirements.txt
-Dépendances Python : yfinance==0.2.66, pandas, numpy, requests, pytest, curl_cffi, pyarrow.
+Dépendances Python : yfinance==0.2.66, pandas, numpy, requests, pytest, curl_cffi, pyarrow, pyyaml.
 
 suivi.json
 Données lues par le tableau de bord. Contient les alertes et positions suivies, plus les dates de mise à jour.
@@ -157,7 +157,7 @@ yahoo_cooldown.json
 Le workflow mémoire restaure SQLite depuis history-store-<N> (collecte) ou history-store-discovery (découverte).
 Le job discover-universe (12 shards, une bande de prix chacun) découvre l'univers ; merge-universe fusionne les shards et publie universe.json.
 Les 12 shards chargent universe.json, filtrent par shard, et collectent séquentiellement.
-Le screener applique les préfiltres : prix, valeur échangée, devise, spread et déduplication. Plus de filtre de capitalisation ni de type non action depuis le 2026-12-22. Les valeurs inconnues (liquidité, capitalisation, spread, type) sont promues avec le flag `incomplete`, pas mises dans trash_memory.
+Le screener applique les préfiltres : prix, valeur échangée, devise, spread et déduplication. Plus de filtre de capitalisation ni de type non action depuis le 2026-12-22. Les valeurs inconnues (liquidité, capitalisation, type) sont promues avec le flag `incomplete`, pas mises dans trash_memory. Un spread inconnu est accepté tel quel, sans flag `incomplete`.
 Les rejets déterministes sont conservés avec un TTL différencié dans trash_memory (7 jours volatil, 30 jours stable).
 Les titres retenus obtiennent un historique initial de deux ans, puis des mises à jour incrémentales avec recouvrement.
 Le collecteur exporte les historiques prioritaires et leur manifeste.
@@ -173,7 +173,7 @@ Le tableau de bord lit suivi.json et affiche les résultats.
 - Depuis le 2026-12-21, un historique de 160 à 209 séances est accepté avec l'avertissement « ⚠️ Attention historique faible » ; sous 160 séances, le titre reste exclu.
 - Depuis le 2026-12-20, les historiques en échec sont repris titre par titre dans un second passage, puis suivis dans la table SQLite `history_retry` (voir README, règle 2026-12-20).
 - L'ISIN est cherché dans plusieurs sources sans clé (Yahoo, yfinance, Aandelenpagina, référentiel Twelve Data). Un titre sans ISIN reste dans le run avec un avertissement ⚠️.
-- Un spread indisponible conduit à la promotion du titre avec le flag `incomplete` ; un spread connu supérieur à 2 % est rejeté.
+- Un spread inconnu est accepté sans flag `incomplete` ; un spread connu supérieur à 2 % est rejeté.
 - Une page Yahoo répétée entraîne une subdivision de la tranche de prix ; si la tranche devient trop étroite sans pagination complète, l'univers est signalé incomplet.
 - Les réponses GDELT vides ou en erreur sont mises en cache via le cache d'actualités SQLite.
 - Le scanner run 2 utilise une limite de 300 minutes.
@@ -194,7 +194,7 @@ Run 1 (workflow_dispatch, entrée reset_universe) :
 - reset-universe (conditionnel `reset_all`, timeout 60 min) : vide les tables d'univers de la base de découverte et des 12 bases de shards, sauvegarde avec FORCE_SNAPSHOT_SAVE=1 (uniquement dans ce job)
 - discover-universe (matrix 12 shards, --max-runtime 60, timeout 90 min, SHARD=discovery, --discover-only)
 - merge-universe (fusion des 12 shards, sauvegarde de la base de découverte uniquement si la fusion réussit)
-- collect (12 shards, --max-runtime 170, timeout 185 min, YAHOO_INTERVALLE_MIN_SECONDES=2, YAHOO_MAX_WORKERS=2, TAILLE_LOT_TELECHARGEMENT=25, VERIFICATION_MAX_PAR_RUN=2000, --universe-file universe_data/universe.json)
+- collect (12 shards, --max-runtime 170, timeout 185 min, YAHOO_INTERVALLE_MIN_SECONDES=2, YAHOO_MAX_WORKERS=2, TAILLE_LOT_TELECHARGEMENT=25, --universe-file universe_data/universe.json)
 - merge (merge_shards.py merge --shards-root shards --out pipeline_data --expected 12, puis verify)
 
 Run 2 (workflow_run ou workflow_dispatch, entrée facultative memory_run_id pour choisir le run mémoire source ; sans valeur, le dernier run mémoire terminé est utilisé et affiché dans les logs) :

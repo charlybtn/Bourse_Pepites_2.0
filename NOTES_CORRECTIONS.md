@@ -15,7 +15,7 @@ Notes complémentaires (17/12/2026)
 
 Nom historique : memoire_rejets_24h.json — le TTL réel est de 30 jours (REJECTION_TTL_HOURS = 30 * 24). Le suffixe "_24h" est un vestige. Ne pas renommer sans coordination.
 
-TTL poubelle différencié : les raisons volatiles (prix_hors_plage, spread_trop_eleve, liquidite_sous_seuil, devise_inconnue, devise_non_eur) sont conservées 7 jours, capitalisation_sous_seuil 14 jours, les raisons stables 30 jours.
+TTL poubelle différencié : les raisons volatiles (prix_hors_plage, spread_trop_eleve, liquidite_sous_seuil, devise_inconnue, devise_non_eur) sont conservées 7 jours, les raisons stables (regularite_volume_sous_seuil et default) 30 jours. Les anciennes entrées capitalisation_sous_seuil, instrument_non_action et not_pea sont supprimées de trash_memory par _active_trash_tickers.
 
 ---
 Notes complémentaires (18/12/2026 soir) — choix A + règle 2026-12-18
@@ -54,12 +54,13 @@ Notes complémentaires (19/12/2026 soir) — découverte 12 shards parallèles +
 - `collect_market_data.py --discover-only --shard N --total-shards 12` écrit `universe_data/universe_shard_N.json` + `universe_manifest_shard_N.json`.
 - Job `merge-universe` (nouveau) appelle `merge_universe.py merge --shards-dir universe_data_shards --output-dir universe_data --expected 12`.
 - `merge_universe.py` :
-  - vérifie l'unicité de `generation_id` (les 12 shards partagent `${{ github.run_id }}`) ;
+  - contrôle les `generation_id` (les 12 shards partagent `${{ github.run_id }}`) ; en cas de divergence, conserve tous les shards et force `incomplete` (`generation_ids`, `generation_conflict`, `divergent_shards`, règle 2026-12-24) ;
   - applique `trash_updates`, `isin_updates`, `isin_lookup_updates` en SQLite (base discovery restaurée avant, sauvegardée après via `persist_history.py`) ;
   - déduplique par ISIN puis nom normalisé ;
   - somme les diagnostics ;
   - écrit `universe.json` (même structure que `build_universe_payload`) et `universe_manifest.json` ;
-  - statut `complete` uniquement si 12/12 shards présents et tous complets, sinon `incomplete` avec `shards_missing`.
+  - reprend une bande manquante ou incomplète depuis le cache de découverte (7 jours) ;
+  - statut `complete` uniquement si toutes les bandes sont couvertes (complètes ou reprises du cache) et sans divergence de `generation_id`, sinon `incomplete` avec `shards_missing`.
 - Le job `collect` dépend de `merge-universe` (et non plus de `discover-universe`). `collect` reçoit `universe.json` comme avant.
 
 2) Reset univers (« supprime univers »)

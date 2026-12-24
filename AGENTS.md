@@ -5,7 +5,7 @@
 Pipeline en deux exécutions GitHub Actions + tableau de bord PWA statique :
 
 - `collect_market_data.py` : **Run 1 (collecte + découverte shard)**. En mode `--discover-only --shard N --total-shards 12`, exécute `discover_universe_shard(N, 12)` sur une bande de prix unique (pas d'écriture SQLite ; tout est sérialisé dans `universe_shard_N.json`). En mode collecte, consomme `universe.json` (`--universe-file`), filtre les tickers par shard (hash MD5), collecte historiques (`2y` initial, deltas incrémentaux), fondamentaux, actualités, exporte `pipeline_data/`. Ne contient plus `verify_review_tickers`. Exporte le flag `incomplete` par titre dans `metadata.json`.
-- `merge_universe.py` : **Fusion des 12 shards de découverte** (nouveau, 2026-12-19). Lit `universe_shard_0..11.json`, vérifie l'unicité de `generation_id`, applique `trash_updates`/`isin_updates`/`isin_lookup_updates` en SQLite, déduplique (ISIN + nom normalisé), somme les diagnostics, écrit `universe.json` + `universe_manifest.json`. Statut `complete` uniquement si les 12 shards sont présents et complets.
+- `merge_universe.py` : **Fusion des 12 shards de découverte** (nouveau, 2026-12-19). Lit `universe_shard_0..11.json`, contrôle les `generation_id` (en cas de divergence : tous les shards sont conservés, statut forcé à `incomplete`, champs `generation_ids`, `generation_conflict`, `divergent_shards`), applique `trash_updates`/`isin_updates`/`isin_lookup_updates` en SQLite, déduplique (ISIN + nom normalisé), reprend les bandes en échec depuis le cache de découverte (7 jours), somme les diagnostics, écrit `universe.json` + `universe_manifest.json`. Statut `complete` uniquement si toutes les bandes sont couvertes (complètes ce run ou reprises du cache) et sans divergence de `generation_id`.
 - `reset_universe.py` : **Reset complet de l'univers** (nouveau, 2026-12-19). Appelle `bp.reset_universe_all(delete_state_files=True)`. Efface `trash_memory`, `universe_membership`, `isin_lookup_cache`, `discovery_state` et supprime les `etat_scan_progression_shard0..11.json` + `memoire_rejets_24h.json` (local + GitHub via API DELETE). Conserve `histories`, `fundamentals`, `news`, `isin_registry`.
 - `market_data_sources.py` : **Sources publiques complémentaires** (`resolve_isin`, `resolve_isin_twelvedata`, `fetch_aandelenpagina_profile`, `fetch_gdelt_news`, `_valid_isin`, et depuis le 2026-12-22 `fetch_euronext_instruments`, `fetch_euronext_history`, `reset_euronext_state`). Appelées uniquement en secours quand Yahoo est incomplet. Euronext Live : liste officielle des actions des marchés réglementés + historique quotidien CSV sans clé (6 places Euronext).
 - `merge_shards.py` : **Fusion des shards de collecte** (`merge`, `verify`). Additionne les compteurs, provenance shard, dédup ISIN, manifest final.
@@ -17,7 +17,7 @@ Pipeline en deux exécutions GitHub Actions + tableau de bord PWA statique :
   - `.github/workflows/bourse-pepites-memoire.yml` : Run 1. Jobs : `tests` (bloquants) → `reset-universe` (conditionnel `inputs.reset_all == true`) → `discover-universe` (matrix 12 shards, une bande de prix par shard, `--max-runtime 60`, timeout 90 min) → `merge-universe` → `collect` (matrix 12 shards, `--universe-file`) → `merge`. `timeout-minutes: 185` sur collect, `--max-runtime 170`.
   - `.github/workflows/bourse-pepites.yml` : Run 2, `workflow_run` (sauf annulé) ou `workflow_dispatch`, strictement hors ligne (`--max-runtime 300`), commit/push des JSON de suivi.
   - `.github/workflows/test-telegram.yml` : test manuel (`workflow_dispatch`) d'envoi Telegram avec les secrets `TELEGRAM_BOT_TOKEN` et `TELEGRAM_CHAT_ID`.
-  - `.github/workflows/tests/test_scanner_static.py` : tests statiques. `.github/workflows/tests/test_pipeline_robustness.py` : tests fonctionnels.
+  - `.github/workflows/tests/` : tests statiques et fonctionnels (`test_scanner_static.py`, `test_pipeline_robustness.py`, `test_corrections_2026_12_20.py`, `test_corrections_2026_12_23.py`, `test_corrections_2026_12_24.py`, `test_actions_choisies.py`, `test_historique_faible.py`, `test_reprise_isin_sources.py`).
 
 ## 2. Fonctions, paramètres et seuils verrouillés
 
@@ -78,7 +78,7 @@ Pipeline en deux exécutions GitHub Actions + tableau de bord PWA statique :
 
 ## 4. Conventions techniques
 
-- Python 3.12, `yfinance==0.2.66`, `pandas`, `numpy`, `requests`, `pytest`, `curl_cffi`.
+- Python 3.12, `yfinance==0.2.66`, `pandas`, `numpy`, `requests`, `pytest`, `curl_cffi`, `pyarrow`, `pyyaml`.
 - JSON atomique, SQLite WAL.
 - Vérification après modification : `pytest -q .github/workflows/tests`.
 

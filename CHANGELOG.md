@@ -1,5 +1,13 @@
 # CHANGELOG — Bourse Pépites
 
+## [2026-12-24] — Corrections du rapport DeepSeek et harmonisation des docs
+
+- **Shards divergents** : `merge_universe.py` ne filtre plus les shards dont le `generation_id` diffère. Tous les shards sont fusionnés, le statut est forcé à `incomplete` et `generation_ids`, `generation_conflict`, `divergent_shards` sont publiés dans `universe.json` et le manifest.
+- **Suivi, lecture différée** : si `suivi.json` local est absent, `suivi._read` lit le fichier distant même avec `GITHUB_WRITE_DEFER=1`. Les alertes distantes ne sont plus écrasées.
+- **Fusion SQLite** : une table ignorée par `persist_history._merge_missing_rows` (colonnes différentes, clé primaire ou colonne de fraîcheur absente) est signalée par un message `Fusion partielle` sur la sortie d'erreur.
+- **Tests** : nouveau fichier `.github/workflows/tests/test_corrections_2026_12_24.py`.
+- **Documentation harmonisée** : README, AGENTS.md, GUIDE_COMPLET_DEPOT.md, NOTES_CORRECTIONS.md et memoire_poubelle/README.md alignés sur le code (spread inconnu sans `incomplete`, reprise des bandes par cache, statut de l'univers, écriture différée, TTL de la poubelle, dépendances). Variable `VERIFICATION_MAX_PAR_RUN` retirée du workflow collect.
+
 ## [2026-12-23] — Corrections de l'audit interne
 
 - **Suivi, écritures différées** : `suivi._read` lit seulement `suivi.json` local quand `GITHUB_WRITE_DEFER=1`. Deux alertes du même run ne s'effacent plus.
