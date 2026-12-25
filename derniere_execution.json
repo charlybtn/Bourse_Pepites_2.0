@@ -1,35 +1,35 @@
 {
-  "run_at": "2026-12-25T09:36:11.044876+01:00",
-  "heure_paris": "2026-12-25T09:36:11.044882+01:00",
-  "duration_s": 22.49,
+  "run_at": "2026-12-25T09:52:57.342756+01:00",
+  "heure_paris": "2026-12-25T09:52:57.342763+01:00",
+  "duration_s": 16.59,
   "n_candidates": 1563,
   "n_histories": 1563,
   "historiques_recus": 1563,
   "n_scored": 0,
   "n_alerts": 0,
-  "n_incomplete_processed": 149,
+  "n_incomplete_processed": 147,
   "stats": {
-    "below_probability_or_lower_bound": 1247,
-    "below_technical_score": 303,
-    "passed_probability": 13,
-    "below_min_net_gain": 13,
+    "below_probability_or_lower_bound": 1238,
+    "below_technical_score": 311,
+    "passed_probability": 14,
+    "below_min_net_gain": 14,
     "net_gain_feasible": 53
   },
   "audit": {
     "funnel": {
       "history_stale": 0,
       "no_indicators": 0,
-      "below_technical_score": 303,
+      "below_technical_score": 311,
       "no_bootstrap": 0,
-      "below_probability_or_lower_bound": 1247,
-      "passed_probability": 13,
-      "below_min_net_gain": 13,
+      "below_probability_or_lower_bound": 1238,
+      "passed_probability": 14,
+      "below_min_net_gain": 14,
       "spam_filtered": 0
     },
     "analysed_with_indicators": 1563,
     "potential_net_gain_eur": {
       "min": 4.51,
-      "median": 13.19,
+      "median": 13.09,
       "max": 147.47,
       "at_least_min_net_gain": 53,
       "min_net_gain_required": 40.0
@@ -87,14 +87,14 @@
       "weak_history": false
     },
     {
-      "ticker": "REP.MC",
+      "ticker": "ASRNL.AS",
       "score": 70,
-      "p_win": 0.5576,
-      "p_min": 0.57,
-      "p_low": 0.546,
+      "p_win": 0.5582,
+      "p_min": 0.5714,
+      "p_low": 0.5466,
       "net_gain": null,
       "min_net_gain": 40.0,
-      "proximity": 0.978,
+      "proximity": 0.977,
       "reason": "probability",
       "weak_history": false
     },
@@ -107,18 +107,6 @@
       "net_gain": null,
       "min_net_gain": 40.0,
       "proximity": 0.973,
-      "reason": "probability",
-      "weak_history": false
-    },
-    {
-      "ticker": "ELI.BR",
-      "score": 45,
-      "p_win": 0.5824,
-      "p_min": 0.6,
-      "p_low": 0.5709,
-      "net_gain": null,
-      "min_net_gain": 40.0,
-      "proximity": 0.971,
       "reason": "probability",
       "weak_history": false
     },
@@ -147,14 +135,26 @@
       "weak_history": false
     },
     {
-      "ticker": "ASRNL.AS",
-      "score": 70,
-      "p_win": 0.5578,
-      "p_min": 0.5775,
-      "p_low": 0.5462,
+      "ticker": "NOS.LS",
+      "score": 75,
+      "p_win": 0.563,
+      "p_min": 0.5842,
+      "p_low": 0.5514,
       "net_gain": null,
       "min_net_gain": 40.0,
-      "proximity": 0.966,
+      "proximity": 0.964,
+      "reason": "probability",
+      "weak_history": false
+    },
+    {
+      "ticker": "PSG.MC",
+      "score": 70,
+      "p_win": 0.5622,
+      "p_min": 0.5849,
+      "p_low": 0.5506,
+      "net_gain": null,
+      "min_net_gain": 40.0,
+      "proximity": 0.961,
       "reason": "probability",
       "weak_history": false
     }
