@@ -1,6 +1,8 @@
 name: Bourse Pepites Memoire
 
 on:
+  schedule:
+    - cron: "0 */3 * * *"
   workflow_dispatch:
     inputs:
       reset_universe:

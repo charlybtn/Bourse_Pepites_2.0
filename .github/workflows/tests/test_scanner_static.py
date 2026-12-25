@@ -192,10 +192,11 @@ def test_collector_has_parallel_discovery_writer():
     assert "universe_manifest_shard_{args.shard}.json" in source
 
 
-def test_memory_workflow_is_manual_and_not_github_scheduled():
+def test_memory_workflow_is_manual_and_github_scheduled():
     source = (ROOT / ".github/workflows/bourse-pepites-memoire.yml").read_text(encoding="utf-8")
     assert "workflow_dispatch:" in source
-    assert 'schedule:' not in source
+    assert "schedule:" in source
+    assert 'cron: "0 */3 * * *"' in source
     assert "timeout-minutes: 185" in source
     assert "--max-runtime 170" in source
     assert "matrix:" in source

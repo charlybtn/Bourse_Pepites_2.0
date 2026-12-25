@@ -13,7 +13,7 @@ Le projet est organisé autour de deux workflows. Le run 1 découvre et préfilt
 La base SQLite permanente est conservée sur les branches history-store-0 à history-store-11 (une par shard) et history-store-discovery (découverte). Le cache GitHub Actions et l'artefact pipeline_data/ sont des mécanismes temporaires ou complémentaires ; ils ne remplacent pas cette sauvegarde permanente.
 
 2. Déclenchement et enchaînement
-Le run 1 est déclenché manuellement avec workflow_dispatch ou par Cronjob.org. Aucun déclencheur schedule GitHub Actions n'est utilisé. La cadence visée est de trois heures.
+Le run 1 est déclenché automatiquement toutes les 3 heures par GitHub Actions (`schedule`) et peut aussi être lancé manuellement avec `workflow_dispatch`. Aucun service externe n'est utilisé.
 
 Le run 1 peut durer jusqu'à 170 minutes par shard ; le job GitHub dispose de 185 minutes (cf. `timeout-minutes: 185` dans `bourse-pepites-memoire.yml`).
 
@@ -191,7 +191,7 @@ Les contrôles exécutés sur cette version : compilation des scripts Python, le
 
 Lancement et paramètres réellement présents dans les workflows
 
-Run 1 (workflow_dispatch, entrée reset_universe) :
+Run 1 (schedule toutes les 3 heures ou workflow_dispatch, entrées reset_universe et reset_all) :
 - tests bloquants (job tests, timeout 15 min, pytest -q .github/workflows/tests)
 - reset-universe (conditionnel `reset_all`, timeout 60 min) : vide les tables d'univers de la base de découverte et des 12 bases de shards, sauvegarde avec FORCE_SNAPSHOT_SAVE=1 (uniquement dans ce job)
 - discover-universe (matrix 12 shards, --max-runtime 60, timeout 90 min, SHARD=discovery, --discover-only)

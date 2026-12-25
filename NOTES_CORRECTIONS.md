@@ -1,6 +1,12 @@
 Notes de déploiement (état actuel)
 
 ---
+Note complémentaire (25/12/2026) — dépôt autonome
+
+`Bourse_Pepites_2.0` fonctionne seul : le workflow mémoire est planifié par GitHub Actions toutes les 3 heures (`schedule`), le run 2 suit par `workflow_run`, et le site est publié par GitHub Pages à l'adresse `https://charlybtn.github.io/Bourse_Pepites_2.0/`. Le site lit uniquement les fichiers de `Bourse_Pepites_2.0`. L'ancien dépôt `Bourse_Pepites` est supprimé.
+Fichiers modifiés : .github/workflows/bourse-pepites-memoire.yml, .github/workflows/tests/test_scanner_static.py, README.md, AGENTS.md, GUIDE_COMPLET_DEPOT.md, NOTES_CORRECTIONS.md, CHANGELOG.md.
+
+---
 Note complémentaire (25/12/2026) — gain net en pourcentage et alerte unique
 
 Règle validée par l'utilisateur : le seuil fixe de 40 € de gain net (`MIN_NET_GAIN_EUR`) est supprimé. Le gain net minimal est 10 % du montant investi (`MIN_NET_GAIN_PCT`, défaut 10.0), après frais de courtage et prélèvements de 18,6 %. Sur 250 € investis, cela fait 25 € nets (environ 13 % de hausse du cours avant impôts et frais). Une seule alerte est envoyée par run : parmi les titres qui passent tous les filtres, le titre retenu a la plus haute chance de réussite (`p_win`) ; le gain net en euros départage les ex æquo. `MAX_ALERTES_PAR_RUN` est supprimé. La télémétrie expose `min_net_gain_pct` et `min_net_gain_pct_required`.

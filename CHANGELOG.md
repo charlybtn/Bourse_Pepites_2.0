@@ -1,5 +1,12 @@
 # CHANGELOG — Bourse Pépites
 
+## [2026-12-25] — Dépôt Bourse_Pepites_2.0 autonome
+
+- **Planification GitHub** : le workflow mémoire est déclenché toutes les 3 heures par GitHub Actions (`schedule`), en plus du lancement manuel (`workflow_dispatch`). Le run 2 suit par `workflow_run`. Aucun service externe n'est nécessaire.
+- **Site** : GitHub Pages est activé sur `Bourse_Pepites_2.0` à l'adresse `https://charlybtn.github.io/Bourse_Pepites_2.0/`. Le tableau de bord lit uniquement `suivi.json` et `derniere_execution.json` de `Bourse_Pepites_2.0` et synchronise les choix vers son `memoire_alertes.json`.
+- **Ancien dépôt supprimé** : `charlybtn/Bourse_Pepites` et son site ne sont plus utilisés.
+- **Tests et documentation** : `test_scanner_static.py`, README.md, AGENTS.md, GUIDE_COMPLET_DEPOT.md, NOTES_CORRECTIONS.md mis à jour.
+
 ## [2026-12-25] — Gain net minimal en pourcentage et alerte unique
 
 - **Gain net minimal** : suppression du seuil fixe de 40 € (`MIN_NET_GAIN_EUR`). Nouveau seuil `MIN_NET_GAIN_PCT` (défaut 10.0) : le gain net doit atteindre 10 % du montant investi après frais et prélèvements, soit 25 € nets sur 250 €. Le budget par titre reste 250 € (`BUDGET_PAR_TRADE`).
