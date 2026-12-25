@@ -1,9 +1,15 @@
 Notes de déploiement (état actuel)
 
 ---
+Note complémentaire (25/12/2026) — gain net en pourcentage et alerte unique
+
+Règle validée par l'utilisateur : le seuil fixe de 40 € de gain net (`MIN_NET_GAIN_EUR`) est supprimé. Le gain net minimal est 10 % du montant investi (`MIN_NET_GAIN_PCT`, défaut 10.0), après frais de courtage et prélèvements de 18,6 %. Sur 250 € investis, cela fait 25 € nets (environ 13 % de hausse du cours avant impôts et frais). Une seule alerte est envoyée par run : parmi les titres qui passent tous les filtres, le titre retenu a la plus haute chance de réussite (`p_win`) ; le gain net en euros départage les ex æquo. `MAX_ALERTES_PAR_RUN` est supprimé. La télémétrie expose `min_net_gain_pct` et `min_net_gain_pct_required`.
+Fichiers modifiés : agents_bourse.py, .github/workflows/tests/test_scanner_static.py, README.md, AGENTS.md, GUIDE_COMPLET_DEPOT.md, NOTES_CORRECTIONS.md, CHANGELOG.md.
+
+---
 Note complémentaire (23/12/2026) — paliers de probabilité
 
-Règle validée : le seuil de probabilité baisse selon le score technique (55 → 0,59 ; 70 → 0,57 ; 85 → 0,56 ; 100 → 0,55 ; plancher 55 %). Le seuil de rentabilité (frais + 18,6 % + 5 points) reste prioritaire. Borne basse 0,40 et gain net 40 € inchangés. Simulation sur le run du 23/12 : 3 titres passent en plus (UNI.MC, 0A0X.L, DNQ.F), aucun n'atteint 40 € de gain net.
+Règle validée : le seuil de probabilité baisse selon le score technique (55 → 0,59 ; 70 → 0,57 ; 85 → 0,56 ; 100 → 0,55 ; plancher 55 %). Le seuil de rentabilité (frais + 18,6 % + 5 points) reste prioritaire. Borne basse 0,40 inchangée ; le gain net de 40 € a été remplacé le 25/12 par 10 % (voir note ci-dessus). Simulation sur le run du 23/12 : 3 titres passent en plus (UNI.MC, 0A0X.L, DNQ.F), aucun n'atteint 40 € de gain net.
 Fichiers modifiés par cette série de corrections : agents_bourse.py, collect_market_data.py, persist_history.py, merge_shards.py, merge_universe.py (nouveau), reset_universe.py (nouveau), .github/workflows/bourse-pepites-memoire.yml, .github/workflows/bourse-pepites.yml, .github/workflows/tests/test_scanner_static.py, .github/workflows/tests/test_pipeline_robustness.py, README.md, AGENTS.md, CHANGELOG.md, NOTES_CORRECTIONS.md.
 Les fichiers d'état de progression actuels sont etat_scan_progression_shard0.json à etat_scan_progression_shard11.json (un par shard de collecte). Il n'existe plus de fichier etat_scan_progression.json unique.
 Premier run après déploiement : lancer manuellement Bourse Pepites Memoire, avec reset_all=true pour repartir proprement de zéro (efface poubelle, découverte, progression, fichiers JSON ; conserve les historiques SQLite). Les shards reconstruisent alors leur état à partir de la première génération d'univers commune.
@@ -20,7 +26,7 @@ TTL poubelle différencié : les raisons volatiles (prix_hors_plage, spread_trop
 ---
 Notes complémentaires (18/12/2026 soir) — choix A + règle 2026-12-18
 
-Choix A assumé : MIN_NET_GAIN_EUR (40.0) et MIN_WIN_PROBABILITY (0.60) sont conservés (env vars, valeurs par défaut inchangées). Des runs sans alerte sont normaux.
+Choix assumé : MIN_WIN_PROBABILITY (0.60) est conservé. Depuis le 2026-12-25, le gain net minimal est 10 % du montant investi (MIN_NET_GAIN_PCT) : l'ancien seuil fixe de 40 € (MIN_NET_GAIN_EUR) est supprimé. Des runs sans alerte sont normaux.
 
 Règle 2026-12-18 : aucune file a_verifier ni a_reessayer.
 - Données incomplètes (liquidité, capitalisation, prix, type inconnus) → ACCEPTÉES avec flag incomplete=True + incomplete_reasons.

@@ -600,7 +600,9 @@ def test_probability_tiers_keep_lower_bound_and_net_gain():
     import agents_bourse as bp
     source = (ROOT / "agents_bourse.py").read_text(encoding="utf-8")
     assert bp.CFG.lower_bound_min == 0.40
-    assert bp.CFG.min_net_gain_eur == 40.0
+    assert bp.CFG.min_net_gain_pct == 10.0
+    assert "MIN_NET_GAIN_EUR" not in source
+    assert "top_alerts = alerts[:1]" in source
     assert "derive_probability_min_for_score(target_pct, stop_pct, tech_score)" in source
 
 

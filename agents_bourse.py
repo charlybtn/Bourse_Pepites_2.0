@@ -625,8 +625,7 @@ class Config:
     anti_spam_days: int = env_int("DELAI_ANTI_SPAM_JOURS", 30, 0)
     commission_rate: float = env_float("FRAIS_POURCENT", 0.35, 0) / 100
     tax_rate: float = env_float("TAUX_PRELEVEMENTS", 0.186, 0)
-    max_alerts: int = env_int("MAX_ALERTES_PAR_RUN", 20, 1)
-    min_net_gain_eur: float = env_float("MIN_NET_GAIN_EUR", 40.0, 0)
+    min_net_gain_pct: float = env_float("MIN_NET_GAIN_PCT", 10.0, 0)
     min_win_probability: float = env_float("MIN_WIN_PROBABILITY", 0.60, 0)
 
 CFG = Config()
@@ -2466,7 +2465,7 @@ def write_telemetry(n_candidates, n_histories, n_scored, n_alerts, alerts, t0, e
             "score_min": CFG.score_min,
             "min_volume_ratio": CFG.min_volume_ratio,
             "lower_bound_min": CFG.lower_bound_min,
-            "min_net_gain_eur": CFG.min_net_gain_eur,
+            "min_net_gain_pct": CFG.min_net_gain_pct,
             "min_win_probability": CFG.min_win_probability,
             "probability_score_tiers": [{"score_min": s, "p_min": p} for s, p in PROBABILITY_SCORE_TIERS],
         },
@@ -2831,7 +2830,7 @@ def run_scan(args):
         LOG.info("DRY-RUN actif : aucun envoi Telegram ni écriture GitHub")
     else:
         _purge_expired_rejections()
-    LOG.info("=== Scanner Pépites — démarrage %s | cache max %dh | shard %d/%d | seuils : gain net >= %.2f €, p_win >= %.2f ===", now().isoformat(), CACHE_TTL_HOURS, args.shard, args.total_shards, CFG.min_net_gain_eur, CFG.min_win_probability)
+    LOG.info("=== Scanner Pépites — démarrage %s | cache max %dh | shard %d/%d | seuils : gain net >= %.1f %%, p_win >= %.2f ===", now().isoformat(), CACHE_TTL_HOURS, args.shard, args.total_shards, CFG.min_net_gain_pct, CFG.min_win_probability)
     errors = {}
     rejection_memory = load_rejection_memory() if not DRY_RUN else {}
     rejected_this_run = {}
@@ -2943,10 +2942,10 @@ def run_scan(args):
             # Audit 2.0 : gain net potentiel atteignable avec la cible dérivée de l'ATR, avant tout filtre.
             potential_target_pct, _potential_stop_pct = resolve_targets(ind)
             potential_exit = ind["price"] * (1 + potential_target_pct / 100)
-            potential_net, _ = net_gain(ind["price"], potential_exit, quantity_for(ind["price"]))
+            potential_net, potential_net_pct = net_gain(ind["price"], potential_exit, quantity_for(ind["price"]))
             if math.isfinite(potential_net):
                 potential_net_gains.append(float(potential_net))
-                if potential_net >= CFG.min_net_gain_eur:
+                if potential_net > 0 and potential_net_pct >= CFG.min_net_gain_pct:
                     count("net_gain_feasible")
             tech_score, tech_reasons = technical_score(ind)
             if tech_score < CFG.score_min:
@@ -2973,7 +2972,7 @@ def run_scan(args):
                     "p_min": round(p_min, 4),
                     "p_low": round(boot["p_low"], 4),
                     "net_gain": None,
-                    "min_net_gain": CFG.min_net_gain_eur,
+                    "min_net_gain_pct": CFG.min_net_gain_pct,
                     "proximity": round(proximity, 3),
                     "reason": "probability",
                     "weak_history": bool(ind.get("weak_history")),
@@ -3001,10 +3000,10 @@ def run_scan(args):
             exit_price = price * (1 + target_pct / 100)
             qty = quantity_for(price)
             net, net_pct = net_gain(price, exit_price, qty)
-            if not math.isfinite(net) or net < CFG.min_net_gain_eur:
+            if not math.isfinite(net) or net <= 0 or net_pct < CFG.min_net_gain_pct:
                 count("below_min_net_gain")
                 remember_rejection(rejected_this_run, ticker, "below_min_net_gain")
-                proximity = min(1.0, max(0.0, net / CFG.min_net_gain_eur)) if math.isfinite(net) and CFG.min_net_gain_eur > 0 else 0.0
+                proximity = min(1.0, max(0.0, net_pct / CFG.min_net_gain_pct)) if math.isfinite(net_pct) and CFG.min_net_gain_pct > 0 else 0.0
                 near_misses_candidates.append({
                     "ticker": ticker,
                     "score": combined,
@@ -3012,7 +3011,8 @@ def run_scan(args):
                     "p_min": round(p_min, 4),
                     "p_low": round(boot["p_low"], 4),
                     "net_gain": round(net, 2) if math.isfinite(net) else None,
-                    "min_net_gain": CFG.min_net_gain_eur,
+                    "net_pct": round(net_pct, 2) if math.isfinite(net_pct) else None,
+                    "min_net_gain_pct": CFG.min_net_gain_pct,
                     "proximity": round(proximity, 3),
                     "reason": "net_gain",
                     "weak_history": bool(ind.get("weak_history")),
@@ -3038,13 +3038,14 @@ def run_scan(args):
             })
     if not histories_total and not analysed_tickers:
         LOG.warning("Aucun historique valide analysé sur ce passage.")
-    scored.sort(key=lambda c: c["score"], reverse=True)
+    # Priorité à la chance de réussite ; le gain net départage les ex æquo.
+    scored.sort(key=lambda c: (c["p_win"], c["net_gain"]), reverse=True)
     near_misses_candidates.sort(key=lambda c: c["proximity"], reverse=True)
     near_misses = near_misses_candidates[:10]
     memory = load_memory() if not DRY_RUN else {}
     alerts = []
-    for c in scored[:CFG.max_alerts]:
-        if c["net_gain"] < CFG.min_net_gain_eur:
+    for c in scored:
+        if c["net_pct"] < CFG.min_net_gain_pct:
             continue
         last = memory.get(c["ticker"])
         if last:
@@ -3055,7 +3056,7 @@ def run_scan(args):
             except ValueError:
                 pass
         alerts.append(c)
-    top_alerts = alerts[:2]
+    top_alerts = alerts[:1]
     if top_alerts:
         text = format_alerts(top_alerts)
         if not DRY_RUN:
@@ -3109,7 +3110,7 @@ def run_scan(args):
             "median": median_gain,
             "max": round(gains_sorted[-1], 2) if gains_sorted else None,
             "at_least_min_net_gain": int(STATS.get("net_gain_feasible", 0)),
-            "min_net_gain_required": CFG.min_net_gain_eur,
+            "min_net_gain_pct_required": CFG.min_net_gain_pct,
         },
     }
     write_telemetry(attempted_total, histories_total, len(scored), len(top_alerts), top_alerts, t0, errors, near_misses=near_misses, incomplete_processed=incomplete_processed, audit=audit)

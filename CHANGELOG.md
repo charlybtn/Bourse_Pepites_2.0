@@ -1,5 +1,12 @@
 # CHANGELOG — Bourse Pépites
 
+## [2026-12-25] — Gain net minimal en pourcentage et alerte unique
+
+- **Gain net minimal** : suppression du seuil fixe de 40 € (`MIN_NET_GAIN_EUR`). Nouveau seuil `MIN_NET_GAIN_PCT` (défaut 10.0) : le gain net doit atteindre 10 % du montant investi après frais et prélèvements, soit 25 € nets sur 250 €. Le budget par titre reste 250 € (`BUDGET_PAR_TRADE`).
+- **Télémétrie** : `config.min_net_gain_pct`, `audit.potential_net_gain_eur.min_net_gain_pct_required`, `near_misses[].net_pct` et `near_misses[].min_net_gain_pct`.
+- **Alerte unique** : parmi tous les titres qui passent les filtres et l'anti-spam, une seule alerte est retenue. Priorité à la chance de réussite (`p_win` décroissant), puis au gain net en euros en cas d'égalité. `MAX_ALERTES_PAR_RUN` est supprimé.
+- **Tests et documentation** : `test_scanner_static.py`, README.md, AGENTS.md, GUIDE_COMPLET_DEPOT.md et NOTES_CORRECTIONS.md mis à jour.
+
 ## [2026-12-24] — Corrections du rapport DeepSeek et harmonisation des docs
 
 - **Shards divergents** : `merge_universe.py` ne filtre plus les shards dont le `generation_id` diffère. Tous les shards sont fusionnés, le statut est forcé à `incomplete` et `generation_ids`, `generation_conflict`, `divergent_shards` sont publiés dans `universe.json` et le manifest.
