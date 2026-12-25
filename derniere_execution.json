@@ -1,16 +1,16 @@
 {
-  "run_at": "2026-12-25T12:49:48.932465+01:00",
-  "heure_paris": "2026-12-25T12:49:48.932470+01:00",
-  "duration_s": 11.63,
+  "run_at": "2026-12-25T12:56:29.977389+01:00",
+  "heure_paris": "2026-12-25T12:56:29.977394+01:00",
+  "duration_s": 14.53,
   "n_candidates": 1564,
   "n_histories": 1564,
   "historiques_recus": 1564,
   "n_scored": 0,
   "n_alerts": 0,
-  "n_incomplete_processed": 145,
+  "n_incomplete_processed": 146,
   "stats": {
-    "below_probability_or_lower_bound": 1234,
-    "below_technical_score": 316,
+    "below_probability_or_lower_bound": 1233,
+    "below_technical_score": 317,
     "passed_probability": 14,
     "below_min_net_gain": 14,
     "net_gain_feasible": 248
@@ -19,9 +19,9 @@
     "funnel": {
       "history_stale": 0,
       "no_indicators": 0,
-      "below_technical_score": 316,
+      "below_technical_score": 317,
       "no_bootstrap": 0,
-      "below_probability_or_lower_bound": 1234,
+      "below_probability_or_lower_bound": 1233,
       "passed_probability": 14,
       "below_min_net_gain": 14,
       "spam_filtered": 0
