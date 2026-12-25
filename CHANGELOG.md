@@ -1,8 +1,8 @@
 # CHANGELOG — Bourse Pépites
 
-## [2026-12-25] — Dépôt Bourse_Pepites_2.0 autonome
+## [2026-12-25] — Dépôt Bourse_Pepites_2.0 autonome et site migré
 
-- **Planification GitHub** : le workflow mémoire est déclenché toutes les 3 heures par GitHub Actions (`schedule`), en plus du lancement manuel (`workflow_dispatch`). Le run 2 suit par `workflow_run`. Aucun service externe n'est nécessaire.
+- **Planification** : Cronjob.org reste le déclencheur du workflow mémoire de `Bourse_Pepites_2.0` via `workflow_dispatch`. Aucun `schedule` GitHub Actions n'est ajouté. Le run 2 suit par `workflow_run`.
 - **Site** : GitHub Pages est activé sur `Bourse_Pepites_2.0` à l'adresse `https://charlybtn.github.io/Bourse_Pepites_2.0/`. Le tableau de bord lit uniquement `suivi.json` et `derniere_execution.json` de `Bourse_Pepites_2.0` et synchronise les choix vers son `memoire_alertes.json`.
 - **Ancien dépôt supprimé** : `charlybtn/Bourse_Pepites` et son site ne sont plus utilisés.
 - **Tests et documentation** : `test_scanner_static.py`, README.md, AGENTS.md, GUIDE_COMPLET_DEPOT.md, NOTES_CORRECTIONS.md mis à jour.

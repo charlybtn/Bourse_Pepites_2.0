@@ -14,7 +14,7 @@ Pipeline en deux exécutions GitHub Actions + tableau de bord PWA statique :
 - `suivi.py` et `suivi.json` : **Suivi des positions** (`enregistrer_alerte`, `enregistrer_collecte`, `actualiser_suivi`). En Run 2, `actualiser_suivi` fonctionne exclusivement hors ligne (`allow_yahoo=False`).
 - `index.html`, `manifest.json`, `icon-192.png`, `icon-512.png`, `.gitignore` : tableau de bord PWA & configuration Git.
 - Workflows & tests :
-  - `.github/workflows/bourse-pepites-memoire.yml` : Run 1, planifié par GitHub Actions toutes les 3 heures (`schedule`) et lançable manuellement (`workflow_dispatch`). Jobs : `tests` (bloquants) → `reset-universe` (conditionnel `inputs.reset_all == true`) → `discover-universe` (matrix 12 shards, une bande de prix par shard, `--max-runtime 60`, timeout 90 min) → `merge-universe` → `collect` (matrix 12 shards, `--universe-file`) → `merge`. `timeout-minutes: 185` sur collect, `--max-runtime 170`.
+  - `.github/workflows/bourse-pepites-memoire.yml` : Run 1, déclenché par Cronjob.org via `workflow_dispatch` ou manuellement. Jobs : `tests` (bloquants) → `reset-universe` (conditionnel `inputs.reset_all == true`) → `discover-universe` (matrix 12 shards, une bande de prix par shard, `--max-runtime 60`, timeout 90 min) → `merge-universe` → `collect` (matrix 12 shards, `--universe-file`) → `merge`. `timeout-minutes: 185` sur collect, `--max-runtime 170`.
   - `.github/workflows/bourse-pepites.yml` : Run 2, `workflow_run` (sauf annulé) ou `workflow_dispatch`, strictement hors ligne (`--max-runtime 300`), commit/push des JSON de suivi.
   - `.github/workflows/test-telegram.yml` : test manuel (`workflow_dispatch`) d'envoi Telegram avec les secrets `TELEGRAM_BOT_TOKEN` et `TELEGRAM_CHAT_ID`.
   - `.github/workflows/tests/` : tests statiques et fonctionnels (`test_scanner_static.py`, `test_pipeline_robustness.py`, `test_corrections_2026_12_20.py`, `test_corrections_2026_12_23.py`, `test_corrections_2026_12_24.py`, `test_actions_choisies.py`, `test_historique_faible.py`, `test_reprise_isin_sources.py`).
@@ -70,7 +70,7 @@ Pipeline en deux exécutions GitHub Actions + tableau de bord PWA statique :
 - Ne jamais modifier la structure des dossiers ou renommer un fichier.
 - Ne jamais changer les noms ou signatures des fonctions et classes existantes.
 - Ne jamais réintroduire d'appels réseau Yahoo dans le Run 2.
-- Le minuteur GitHub Actions `schedule` du workflow mémoire (toutes les 3 heures) est la planification officielle depuis le 2026-12-25 (décision explicite de l'utilisateur). Ne pas le retirer et ne pas ajouter d'autre minuteur ni de service externe. Le run 2 suit automatiquement par `workflow_run`.
+- Ne jamais ajouter de bloc `schedule:` dans les workflows GitHub Actions (décision de l'utilisateur du 2026-12-25 : Cronjob.org reste le déclencheur).
 - Ne jamais ajouter de dépendance dans `requirements.txt` sans demande explicite.
 - Ne jamais réintroduire de file `a_verifier` ni de file JSON `a_reessayer` (la reprise passe par la table SQLite `history_retry`).
 - Ne jamais modifier `MIN_NET_GAIN_PCT` (10.0) ni `MIN_WIN_PROBABILITY` (0.60) sans décision explicite. Le remplacement de 40 € par 10 % et le choix d'une seule alerte sont une règle validée le 2026-12-25. Les paliers par score (`PROBABILITY_SCORE_TIERS`) sont une règle validée le 2026-12-23.

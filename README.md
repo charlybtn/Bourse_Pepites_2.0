@@ -17,7 +17,7 @@ Les fichiers d'état (`etat_scan_progression_shard*.json`, `memoire_rejets_24h.j
 
 ## Architecture des exécutions
 
-`.github/workflows/bourse-pepites-memoire.yml` : run 1, déclenché automatiquement toutes les 3 heures par GitHub Actions (`schedule`) et aussi manuellement (`workflow_dispatch`). Aucun service externe n'est nécessaire. Il collecte les données et publie `bourse-pepites-market-data`.
+`.github/workflows/bourse-pepites-memoire.yml` : run 1, déclenché par Cronjob.org via `workflow_dispatch` ou manuellement. Aucun `schedule` GitHub Actions n'est utilisé. Il collecte les données et publie `bourse-pepites-market-data`.
 
 L'architecture du run 1 comporte :
 
@@ -177,4 +177,4 @@ Le funnel final de sélection n'est pas assoupli, sauf la règle validée du 202
 
 ## Première mise en service après remplacement des fichiers
 
-Vérifier les permissions Actions indiquées dans « Stockage permanent ». Pour un premier run ou après une modification des préfiltres, activer `reset_all=true` pour repartir proprement de zéro. Attendre la fin du run 1 : le run 2 se déclenchera automatiquement si l'artefact contient des historiques prioritaires. Le déclenchement automatique est assuré par GitHub Actions (`schedule`, toutes les 3 heures). Ne pas utiliser de service externe ni ajouter un autre minuteur. Le site est `https://charlybtn.github.io/Bourse_Pepites_2.0/`.
+Vérifier les permissions Actions indiquées dans « Stockage permanent ». Pour un premier run ou après une modification des préfiltres, activer `reset_all=true` pour repartir proprement de zéro. Attendre la fin du run 1 : le run 2 se déclenchera automatiquement si l'artefact contient des historiques prioritaires. Configurer Cronjob.org pour appeler le workflow mémoire de `Bourse_Pepites_2.0`. Ne pas ajouter de `schedule` GitHub Actions. Le site est `https://charlybtn.github.io/Bourse_Pepites_2.0/`.
