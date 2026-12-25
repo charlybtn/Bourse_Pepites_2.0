@@ -1,43 +1,55 @@
 {
-  "run_at": "2026-12-25T09:52:57.342756+01:00",
-  "heure_paris": "2026-12-25T09:52:57.342763+01:00",
-  "duration_s": 16.59,
-  "n_candidates": 1563,
-  "n_histories": 1563,
-  "historiques_recus": 1563,
+  "run_at": "2026-12-25T12:49:48.932465+01:00",
+  "heure_paris": "2026-12-25T12:49:48.932470+01:00",
+  "duration_s": 11.63,
+  "n_candidates": 1564,
+  "n_histories": 1564,
+  "historiques_recus": 1564,
   "n_scored": 0,
   "n_alerts": 0,
-  "n_incomplete_processed": 147,
+  "n_incomplete_processed": 145,
   "stats": {
-    "below_probability_or_lower_bound": 1238,
-    "below_technical_score": 311,
+    "below_probability_or_lower_bound": 1234,
+    "below_technical_score": 316,
     "passed_probability": 14,
     "below_min_net_gain": 14,
-    "net_gain_feasible": 53
+    "net_gain_feasible": 248
   },
   "audit": {
     "funnel": {
       "history_stale": 0,
       "no_indicators": 0,
-      "below_technical_score": 311,
+      "below_technical_score": 316,
       "no_bootstrap": 0,
-      "below_probability_or_lower_bound": 1238,
+      "below_probability_or_lower_bound": 1234,
       "passed_probability": 14,
       "below_min_net_gain": 14,
       "spam_filtered": 0
     },
-    "analysed_with_indicators": 1563,
+    "analysed_with_indicators": 1564,
     "potential_net_gain_eur": {
-      "min": 4.51,
-      "median": 13.09,
+      "min": 4.53,
+      "median": 13.08,
       "max": 147.47,
-      "at_least_min_net_gain": 53,
-      "min_net_gain_required": 40.0
+      "at_least_min_net_gain": 248,
+      "min_net_gain_pct_required": 10.0
     }
   },
   "errors": {},
   "alerts": [],
   "near_misses": [
+    {
+      "ticker": "EDP.LS",
+      "score": 70,
+      "p_win": 0.5728,
+      "p_min": 0.5738,
+      "p_low": 0.5613,
+      "net_gain": null,
+      "min_net_gain_pct": 10.0,
+      "proximity": 0.998,
+      "reason": "probability",
+      "weak_history": false
+    },
     {
       "ticker": "HF6.F",
       "score": 70,
@@ -45,7 +57,7 @@
       "p_min": 0.57,
       "p_low": 0.5542,
       "net_gain": null,
-      "min_net_gain": 40.0,
+      "min_net_gain_pct": 10.0,
       "proximity": 0.993,
       "reason": "probability",
       "weak_history": false
@@ -57,7 +69,7 @@
       "p_min": 0.5869,
       "p_low": 0.5691,
       "net_gain": null,
-      "min_net_gain": 40.0,
+      "min_net_gain_pct": 10.0,
       "proximity": 0.989,
       "reason": "probability",
       "weak_history": false
@@ -69,20 +81,20 @@
       "p_min": 0.57,
       "p_low": 0.5498,
       "net_gain": null,
-      "min_net_gain": 40.0,
+      "min_net_gain_pct": 10.0,
       "proximity": 0.985,
       "reason": "probability",
       "weak_history": false
     },
     {
-      "ticker": "EDP.LS",
-      "score": 70,
-      "p_win": 0.5664,
-      "p_min": 0.5762,
-      "p_low": 0.5548,
+      "ticker": "ALLFG.AS",
+      "score": 60,
+      "p_win": 0.578,
+      "p_min": 0.59,
+      "p_low": 0.5665,
       "net_gain": null,
-      "min_net_gain": 40.0,
-      "proximity": 0.983,
+      "min_net_gain_pct": 10.0,
+      "proximity": 0.98,
       "reason": "probability",
       "weak_history": false
     },
@@ -93,8 +105,32 @@
       "p_min": 0.5714,
       "p_low": 0.5466,
       "net_gain": null,
-      "min_net_gain": 40.0,
+      "min_net_gain_pct": 10.0,
       "proximity": 0.977,
+      "reason": "probability",
+      "weak_history": false
+    },
+    {
+      "ticker": "BAMNB.AS",
+      "score": 60,
+      "p_win": 0.5746,
+      "p_min": 0.59,
+      "p_low": 0.5631,
+      "net_gain": null,
+      "min_net_gain_pct": 10.0,
+      "proximity": 0.974,
+      "reason": "probability",
+      "weak_history": false
+    },
+    {
+      "ticker": "SCR.PA",
+      "score": 45,
+      "p_win": 0.5846,
+      "p_min": 0.6,
+      "p_low": 0.5731,
+      "net_gain": null,
+      "min_net_gain_pct": 10.0,
+      "proximity": 0.974,
       "reason": "probability",
       "weak_history": false
     },
@@ -105,20 +141,8 @@
       "p_min": 0.6,
       "p_low": 0.5723,
       "net_gain": null,
-      "min_net_gain": 40.0,
+      "min_net_gain_pct": 10.0,
       "proximity": 0.973,
-      "reason": "probability",
-      "weak_history": false
-    },
-    {
-      "ticker": "BAMNB.AS",
-      "score": 60,
-      "p_win": 0.5714,
-      "p_min": 0.59,
-      "p_low": 0.5599,
-      "net_gain": null,
-      "min_net_gain": 40.0,
-      "proximity": 0.968,
       "reason": "probability",
       "weak_history": false
     },
@@ -129,32 +153,8 @@
       "p_min": 0.6,
       "p_low": 0.5687,
       "net_gain": null,
-      "min_net_gain": 40.0,
+      "min_net_gain_pct": 10.0,
       "proximity": 0.967,
-      "reason": "probability",
-      "weak_history": false
-    },
-    {
-      "ticker": "NOS.LS",
-      "score": 75,
-      "p_win": 0.563,
-      "p_min": 0.5842,
-      "p_low": 0.5514,
-      "net_gain": null,
-      "min_net_gain": 40.0,
-      "proximity": 0.964,
-      "reason": "probability",
-      "weak_history": false
-    },
-    {
-      "ticker": "PSG.MC",
-      "score": 70,
-      "p_win": 0.5622,
-      "p_min": 0.5849,
-      "p_low": 0.5506,
-      "net_gain": null,
-      "min_net_gain": 40.0,
-      "proximity": 0.961,
       "reason": "probability",
       "weak_history": false
     }
@@ -171,7 +171,7 @@
     "score_min": 40,
     "min_volume_ratio": 1.0,
     "lower_bound_min": 0.4,
-    "min_net_gain_eur": 40.0,
+    "min_net_gain_pct": 10.0,
     "min_win_probability": 0.6,
     "probability_score_tiers": [
       {
