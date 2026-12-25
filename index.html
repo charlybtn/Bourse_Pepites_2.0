@@ -53,13 +53,18 @@ svg.gr{width:100%;height:auto;display:block;margin-bottom:4px}
   <div id="bilan"></div>
   <div id="liste"></div>
   <div class="pied"><label>Frais par ordre (% du montant)</label><input id="frais" type="number" step="0.01" inputmode="decimal" onchange="majFrais(this.value)">
-  <label>Hypothèse de prélèvements sur les gains (%)</label><input id="prel" type="number" step="0.1" inputmode="decimal" onchange="majPrel(this.value)"></div>
+  <label>Hypothèse de prélèvements sur les gains (%)</label><input id="prel" type="number" step="0.1" inputmode="decimal" onchange="majPrel(this.value)">
+  <label>Jeton GitHub pour synchroniser tes choix</label><input id="gh" type="password" autocomplete="off" placeholder="non configuré" onchange="majJeton(this.value)">
+  <div class="tick" id="synchro"></div></div>
 </main>
 <script>
 const RAW = location.hostname.endsWith("github.io")
   ? `https://raw.githubusercontent.com/${location.hostname.split(".")[0]}/${location.pathname.split("/")[1]}/main/suivi.json`
   : "suivi.json";
 const RAW_STATUT = RAW.replace("suivi.json", "derniere_execution.json");
+const ACTIONS_REPO = "charlybtn/Bourse_Pepites_2.0";
+const ACTIONS_FILE = "memoire_alertes.json";
+const ACTIONS_API = `https://api.github.com/repos/${ACTIONS_REPO}/contents/${ACTIONS_FILE}`;
 const HORIZON = 30;
 const $ = s => document.querySelector(s);
 const eur = n => n.toLocaleString("fr-FR", {style: "currency", currency: "EUR"});
@@ -212,9 +217,12 @@ function afficher() {
   $("#maj").textContent = texte;
   $("#frais").value = FRAIS_PCT();
   $("#prel").value = PREL_PCT();
+  $("#gh").value = REG.ghToken || "";
+  const elSynchro = document.getElementById("synchro");
+  if (elSynchro && !elSynchro.textContent) etatSynchro(jeton() ? "Synchronisation GitHub active." : "Synchronisation non configurée : les choix restent sur ce téléphone.");
 }
 
-const maj = (k, f) => { REG.a = REG.a || {}; REG.a[k] = f(REG.a[k] || {}); sauver(); afficher(); };
+const maj = (k, f) => { REG.a = REG.a || {}; REG.a[k] = f(REG.a[k] || {}); sauver(); afficher(); synchro(k); };
 const nombre = id => { const x = parseFloat(String($("#" + id).value).replace(",", ".")); return isFinite(x) ? x : null; };
 function basculer(k) { OUVERT = OUVERT === k ? null : k; afficher(); }
 function enregistrer(k) {
@@ -226,6 +234,72 @@ function masquer(k) { OUVERT = null; maj(k, o => ({...o, statut: "non_prise", pr
 function restaurer(k) { maj(k, o => { const n = {...o}; delete n.pris; if (n.statut === "non_prise") delete n.statut; return n; }); }
 function majPrel(v) { const x = parseFloat(String(v).replace(",", ".")); REG.prelPct = isFinite(x) && x >= 0 ? x : 18.6; sauver(); afficher(); }
 function majFrais(v) { const x = parseFloat(String(v).replace(",", ".")); REG.fraisPct = isFinite(x) && x >= 0 ? x : 0.35; sauver(); afficher(); }
+
+const jeton = () => String(REG.ghToken || "").trim();
+const b64enc = s => btoa(unescape(encodeURIComponent(s)));
+const b64dec = s => decodeURIComponent(escape(atob(String(s || "").replace(/\s/g, ""))));
+function etatSynchro(txt) { const el = document.getElementById("synchro"); if (el) el.textContent = txt; }
+function actionPour(a) {
+  const o = ov(a);
+  if (o.statut === "non_prise" || o.pris === false) return {statut: "non_prise"};
+  if (o.sortie !== null && o.sortie !== undefined && o.sortie !== "") return {statut: "vendue", sortie: Number(o.sortie)};
+  return null;
+}
+async function lireActionsGitHub() {
+  const headers = {Accept: "application/vnd.github+json"};
+  if (jeton()) headers.Authorization = "Bearer " + jeton();
+  const r = await fetch(ACTIONS_API + "?t=" + Date.now(), {headers, cache: "no-store"});
+  if (r.status === 404) return {data: {}, sha: null};
+  if (!r.ok) throw new Error(r.status);
+  const j = await r.json();
+  let data = {};
+  try { data = JSON.parse(b64dec(j.content) || "{}") || {}; } catch (e) { data = {}; }
+  return {data, sha: j.sha};
+}
+async function ecrireAction(a, action) {
+  if (!jeton()) { etatSynchro("Synchronisation non configurée : les choix restent sur ce téléphone."); return false; }
+  const key = CLE(a);
+  for (let essai = 0; essai < 3; essai++) {
+    try {
+      const {data, sha} = await lireActionsGitHub();
+      if (action) data[key] = {ticker: a.ticker, date_alerte: a.date_alerte, statut: action.statut, sortie: action.sortie ?? null, date_action: new Date().toISOString()};
+      else delete data[key];
+      const corps = {
+        message: action ? `Site : ${action.statut} ${a.ticker}` : `Site : reprise ${a.ticker}`,
+        content: b64enc(JSON.stringify(data, null, 1) + "\n"),
+        branch: "main"
+      };
+      if (sha) corps.sha = sha;
+      const r = await fetch(ACTIONS_API, {
+        method: "PUT",
+        headers: {Authorization: "Bearer " + jeton(), Accept: "application/vnd.github+json", "Content-Type": "application/json"},
+        body: JSON.stringify(corps)
+      });
+      if (r.ok) { etatSynchro("Choix synchronisé pour le scan."); return true; }
+      if (r.status === 409 || r.status === 422) continue;
+      throw new Error(r.status);
+    } catch (e) {
+      if (essai === 2) { etatSynchro("Synchronisation impossible (vérifie le jeton)."); console.warn("Synchro action impossible", e); return false; }
+    }
+  }
+  return false;
+}
+let fileSynchro = Promise.resolve();
+function synchro(k) {
+  const a = trouver(k);
+  if (!a) return;
+  fileSynchro = fileSynchro.then(() => ecrireAction(a, actionPour(a))).catch(e => { console.warn("Synchro action impossible", e); etatSynchro("Synchronisation impossible."); });
+}
+function synchroTout() {
+  (DATA.alertes || []).forEach(a => { if ((REG.a || {})[CLE(a)]) synchro(CLE(a)); });
+}
+function majJeton(v) {
+  const t = String(v || "").trim();
+  if (t) REG.ghToken = t; else delete REG.ghToken;
+  sauver();
+  etatSynchro(jeton() ? "Jeton enregistré sur ce téléphone. Envoi des choix..." : "Synchronisation désactivée : les choix restent sur ce téléphone.");
+  if (jeton()) synchroTout();
+}
 
 Promise.all([charger(), chargerStatut()]).then(([d, st]) => { DATA = d; STATUT = st; afficher(); }).catch(() => { $("#maj").textContent = "Impossible de charger les données."; });
 </script>

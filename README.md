@@ -32,7 +32,7 @@ Si l'artefact d'univers est absent ou invalide, les shards de collecte échouent
 
 `.github/workflows/bourse-pepites.yml` : run 2, déclenché automatiquement à la fin du run 1 ou manuellement. Il analyse exclusivement l'artefact du run mémoire en mode offline. Le run 2 ne doit effectuer aucun appel Yahoo ni autre appel de données de marché. Les mises à jour du suivi utilisent l'artefact offline. Le run 1 est limité à 170 minutes par shard (timeout du job : 185 minutes). Le run 2 utilise les historiques disponibles, même si la collecte est partielle, à condition qu'au moins un historique prioritaire exploitable soit présent. Le scanner est limité à 300 minutes.
 
-**Tableau de bord unique.** Un seul site : `https://charlybtn.github.io/Bourse_Pepites/` (dépôt `Bourse_Pepites`). Son `index.html` lit `suivi.json` et `derniere_execution.json` de `Bourse_Pepites_2.0` et de `Bourse_Pepites`, fusionne les alertes (doublon même ticker et même jour retiré, priorité à Pépites 2.0) et garde l'horodatage le plus récent. Le site Pages de `Bourse_Pepites_2.0` est désactivé. Ne pas le réactiver.
+**Tableau de bord unique.** Un seul site : `https://charlybtn.github.io/Bourse_Pepites/` (dépôt `Bourse_Pepites`). Son `index.html` lit `suivi.json` et `derniere_execution.json` de `Bourse_Pepites_2.0` et de `Bourse_Pepites`, fusionne les alertes (doublon même ticker et même jour retiré, priorité à Pépites 2.0) et garde l'horodatage le plus récent. Les choix de suivi (vente, « Je ne l'ai pas prise », restauration) sont synchronisés dans `memoire_alertes.json` de `Bourse_Pepites_2.0` avec un jeton GitHub saisi sur le site et stocké seulement dans le navigateur. Le site Pages de `Bourse_Pepites_2.0` est désactivé. Ne pas le réactiver.
 
 ## Découverte en 12 shards (bandes de prix)
 
@@ -146,6 +146,15 @@ Le job `reset-universe` vide `trash_memory`, `universe_membership`, `isin_lookup
 ## Cible de gain
 
 `CIBLE_MAX_PCT` vaut 0 par défaut : la cible n'est pas fixe, elle est dérivée de l'ATR (`max(target_min_pct, atr_pct * 3)`). Une valeur supérieure à 0 impose une cible fixe en pourcentage.
+
+## Dossier d'exclusion des alertes
+
+Un titre envoyé sur Telegram entre dans un dossier d'exclusion : il n'est plus reproposé tant que son alerte reste ouverte sur le site. La durée d'exclusion est donc la durée réelle de l'alerte sur le site, sans délai fixe de 30 jours.
+
+- Le dossier est formé des alertes de `suivi.json` au statut `achat` ou `en_cours`.
+- Il sort du dossier quand l'alerte est vendue (prix de sortie enregistré), quand tu la supprimes (« Je ne l'ai pas prise ») ou quand le scan la ferme (objectif atteint, stop atteint, délai de 30 séances dépassé).
+- Restaurer une alerte non prise remet le titre dans le dossier.
+- Les actions du site sont écrites dans `memoire_alertes.json` (clé `ticker|date_alerte`, statut `vendue` ou `non_prise`). Le site utilise un jeton GitHub limité au dépôt `Bourse_Pepites_2.0` (contenu lecture/écriture), saisi dans le champ en bas de page et gardé seulement sur le téléphone.
 
 ## Mémoire des rejets
 

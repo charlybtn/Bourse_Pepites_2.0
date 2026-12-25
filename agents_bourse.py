@@ -622,7 +622,6 @@ class Config:
     screener_workers: int = 1
     yahoo_max_workers: int = env_int("YAHOO_MAX_WORKERS", 2, 1)
     fundamental_local: bool = env_bool("FONDAMENTAL_LOCAL", True)
-    anti_spam_days: int = env_int("DELAI_ANTI_SPAM_JOURS", 30, 0)
     commission_rate: float = env_float("FRAIS_POURCENT", 0.35, 0) / 100
     tax_rate: float = env_float("TAUX_PRELEVEMENTS", 0.186, 0)
     min_net_gain_pct: float = env_float("MIN_NET_GAIN_PCT", 10.0, 0)
@@ -792,19 +791,38 @@ def load_memory():
     return data if isinstance(data, dict) else {}
 
 def save_memory(memory):
-    cutoff = now() - timedelta(days=CFG.anti_spam_days)
-    cleaned = {}
-    for ticker, stamp in memory.items():
-        try:
-            if datetime.fromisoformat(stamp) >= cutoff:
-                cleaned[ticker] = stamp
-        except (TypeError, ValueError):
-            continue
+    cleaned = {ticker: action for ticker, action in memory.items() if isinstance(action, dict)}
     try:
         github_write(MEMORY_FILE.name, cleaned, "Bourse : mise à jour mémoire alertes")
     except Exception as exc:
         LOG.warning("save_memory fallback local (%s)", type(exc).__name__)
         atomic_json(MEMORY_FILE, cleaned)
+
+CLOSED_ALERT_STATUSES = {"objectif_atteint", "cible_atteinte", "stop_atteint", "delai_depasse", "vendue", "non_prise"}
+
+def exclusion_tickers_from_data(suivi_data, actions):
+    """Titres du dossier d'exclusion : alertes de suivi.json encore ouvertes sur le site."""
+    alertes = suivi_data.get("alertes", []) if isinstance(suivi_data, dict) else []
+    actions = actions if isinstance(actions, dict) else {}
+    excluded = set()
+    for alert in alertes:
+        if not isinstance(alert, dict):
+            continue
+        ticker = str(alert.get("ticker") or "").upper()
+        if not ticker:
+            continue
+        key = f"{alert.get('ticker')}|{alert.get('date_alerte')}"
+        action = actions.get(key)
+        if isinstance(action, dict) and str(action.get("statut") or "") in {"vendue", "non_prise"}:
+            continue
+        if str(alert.get("statut") or "") in CLOSED_ALERT_STATUSES:
+            continue
+        excluded.add(ticker)
+    return excluded
+
+def load_exclusion_tickers():
+    suivi_data, _ = github_read("suivi.json")
+    return exclusion_tickers_from_data(suivi_data, load_memory())
 
 # Nom historique : TTL réel = 30 jours (REJECTION_TTL_HOURS), pas 24h.
 REJECTION_FILE = ROOT / "memoire_rejets_24h.json"
@@ -3042,19 +3060,14 @@ def run_scan(args):
     scored.sort(key=lambda c: (c["p_win"], c["net_gain"]), reverse=True)
     near_misses_candidates.sort(key=lambda c: c["proximity"], reverse=True)
     near_misses = near_misses_candidates[:10]
-    memory = load_memory() if not DRY_RUN else {}
+    folder = load_exclusion_tickers() if not DRY_RUN else set()
     alerts = []
     for c in scored:
         if c["net_pct"] < CFG.min_net_gain_pct:
             continue
-        last = memory.get(c["ticker"])
-        if last:
-            try:
-                if (now() - datetime.fromisoformat(last)).days < CFG.anti_spam_days:
-                    count("spam_filtered")
-                    continue
-            except ValueError:
-                pass
+        if c["ticker"].upper() in folder:
+            count("spam_filtered")
+            continue
         alerts.append(c)
     top_alerts = alerts[:1]
     if top_alerts:
@@ -3063,8 +3076,6 @@ def run_scan(args):
             sent_ok = send_telegram(text, subject=None)
             if sent_ok:
                 sent_at = now().isoformat()
-                for c in top_alerts:
-                    memory[c["ticker"]] = sent_at
                 try:
                     from suivi import enregistrer_alerte
                     for c in top_alerts:
@@ -3088,7 +3099,6 @@ def run_scan(args):
     if not DRY_RUN:
         rejection_memory.update(rejected_this_run)
         save_rejection_memory(rejection_memory)
-        save_memory(memory)
         if OFFLINE_DATA_DIR is None:
             save_scan_progress(state, next_cursor, [])
         try:

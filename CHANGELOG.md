@@ -4,8 +4,9 @@
 
 - **Gain net minimal** : suppression du seuil fixe de 40 € (`MIN_NET_GAIN_EUR`). Nouveau seuil `MIN_NET_GAIN_PCT` (défaut 10.0) : le gain net doit atteindre 10 % du montant investi après frais et prélèvements, soit 25 € nets sur 250 €. Le budget par titre reste 250 € (`BUDGET_PAR_TRADE`).
 - **Télémétrie** : `config.min_net_gain_pct`, `audit.potential_net_gain_eur.min_net_gain_pct_required`, `near_misses[].net_pct` et `near_misses[].min_net_gain_pct`.
-- **Alerte unique** : parmi tous les titres qui passent les filtres et l'anti-spam, une seule alerte est retenue. Priorité à la chance de réussite (`p_win` décroissant), puis au gain net en euros en cas d'égalité. `MAX_ALERTES_PAR_RUN` est supprimé.
-- **Tests et documentation** : `test_scanner_static.py`, README.md, AGENTS.md, GUIDE_COMPLET_DEPOT.md et NOTES_CORRECTIONS.md mis à jour.
+- **Alerte unique** : parmi tous les titres qui passent les filtres et qui ne sont pas dans le dossier d'exclusion, une seule alerte est retenue. Priorité à la chance de réussite (`p_win` décroissant), puis au gain net en euros en cas d'égalité. `MAX_ALERTES_PAR_RUN` est supprimé.
+- **Dossier d'exclusion aligné sur le site** : suppression du délai fixe anti-spam de 30 jours (`DELAI_ANTI_SPAM_JOURS`, `anti_spam_days`). Un titre envoyé sur Telegram reste exclu tant que son alerte est ouverte dans `suivi.json` (`achat`/`en_cours`). Il sort du dossier après une vente, une suppression (« Je ne l'ai pas prise ») ou une fermeture automatique (objectif, stop, délai de 30 séances). Le tableau de bord écrit ces actions dans `memoire_alertes.json` via l'API GitHub avec un jeton stocké sur le téléphone ; le scan lit ce fichier via `load_exclusion_tickers`.
+- **Tests et documentation** : `test_scanner_static.py`, `test_corrections_2026_12_25.py`, README.md, AGENTS.md, GUIDE_COMPLET_DEPOT.md, NOTES_CORRECTIONS.md et index.html (ainsi que le tableau de bord du dépôt Bourse_Pepites) mis à jour.
 
 ## [2026-12-24] — Corrections du rapport DeepSeek et harmonisation des docs
 

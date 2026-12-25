@@ -51,6 +51,7 @@ Paliers de probabilité par score | 55 → 0,59 ; 70 → 0,57 ; 85 → 0,56 ; 10
 `TAUX_BORNE_BASSE_MIN` | 0,40 | barrière en dur
 `MIN_NET_GAIN_PCT` | 10 % du montant investi | `Config.min_net_gain_pct` (`MIN_NET_GAIN_PCT`) |
 Mise par titre | 250 € | `Config.budget` (`BUDGET_PAR_TRADE`) |
+Dossier d'exclusion | alertes encore ouvertes sur le site | `suivi.json` + `memoire_alertes.json` |
 
 L'ISIN est facultatif : un titre est retenu même sans ISIN. En cas d'ISIN absent ou inconnu, les sources complémentaires restent consultées ; la déduplication par ISIN ne s'applique que lorsque l'ISIN est connu. Les critères du funnel final et les règles ATR ne doivent pas être assouplis, sauf la règle validée du 2026-12-23 : les paliers de probabilité selon le score technique. Le seuil de rentabilité reste toujours prioritaire.
 
@@ -120,13 +121,13 @@ icon-192.png et icon-512.png
 Icônes PWA.
 
 index.html
-Interface web du tableau de bord. Lit suivi.json, affiche les alertes et les positions, calcule les gains/pertes estimés et permet de modifier localement les informations de suivi. Le graphique présente le cours réel en blanc et une trajectoire vers l'objectif. La couleur de la trajectoire est calculée à partir de p_win (vert à partir de 50 %, rouge en dessous). Ce seuil est uniquement un indicateur visuel et ne modifie pas le funnel de sélection.
+Interface web du tableau de bord. Lit suivi.json, affiche les alertes et les positions, calcule les gains/pertes estimés et permet de modifier les informations de suivi. Les choix (vente, « Je ne l'ai pas prise », restauration) sont synchronisés dans memoire_alertes.json du dépôt Bourse_Pepites_2.0 via l'API GitHub quand un jeton GitHub est saisi dans le champ prévu ; le jeton reste seulement dans le navigateur du téléphone. Le graphique présente le cours réel en blanc et une trajectoire vers l'objectif. La couleur de la trajectoire est calculée à partir de p_win (vert à partir de 50 %, rouge en dessous). Ce seuil est uniquement un indicateur visuel et ne modifie pas le funnel de sélection.
 
 manifest.json
 Manifeste PWA : nom, nom court, description, page de démarrage, mode d'affichage, couleurs et icônes.
 
 memoire_alertes.json
-Mémoire anti-répétition des alertes. Conserve les identifiants de titres et dates d'alertes déjà émises (anti-spam 30 jours).
+Actions utilisateur du dossier d'exclusion des alertes, écrites par le tableau de bord et lues par le scan. Clé : ticker|date_alerte ; statut vendue ou non_prise. Le dossier lui-même suit les alertes encore ouvertes de suivi.json ; il n'y a plus de délai fixe de 30 jours.
 
 memoire_poubelle/
 Répertoire documentaire. La quarantaine active n'est pas un ensemble de fichiers ici : elle est stockée dans la table SQLite trash_memory.

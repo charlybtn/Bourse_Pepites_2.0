@@ -4,7 +4,8 @@ Notes de déploiement (état actuel)
 Note complémentaire (25/12/2026) — gain net en pourcentage et alerte unique
 
 Règle validée par l'utilisateur : le seuil fixe de 40 € de gain net (`MIN_NET_GAIN_EUR`) est supprimé. Le gain net minimal est 10 % du montant investi (`MIN_NET_GAIN_PCT`, défaut 10.0), après frais de courtage et prélèvements de 18,6 %. Sur 250 € investis, cela fait 25 € nets (environ 13 % de hausse du cours avant impôts et frais). Une seule alerte est envoyée par run : parmi les titres qui passent tous les filtres, le titre retenu a la plus haute chance de réussite (`p_win`) ; le gain net en euros départage les ex æquo. `MAX_ALERTES_PAR_RUN` est supprimé. La télémétrie expose `min_net_gain_pct` et `min_net_gain_pct_required`.
-Fichiers modifiés : agents_bourse.py, .github/workflows/tests/test_scanner_static.py, README.md, AGENTS.md, GUIDE_COMPLET_DEPOT.md, NOTES_CORRECTIONS.md, CHANGELOG.md.
+Dossier d'exclusion (même date) : le délai fixe anti-spam de 30 jours est supprimé. Un titre envoyé reste exclu tant que son alerte est ouverte sur le site (statut `achat` ou `en_cours` dans `suivi.json`). Il sort du dossier en cas de vente (prix de sortie enregistré), de suppression (« Je ne l'ai pas prise ») ou de fermeture automatique (objectif, stop, délai de 30 séances). Le tableau de bord synchronise ces actions dans `memoire_alertes.json` via l'API GitHub avec un jeton saisi sur le téléphone. Restaurer une alerte non prise remet le titre dans le dossier.
+Fichiers modifiés : agents_bourse.py, .github/workflows/tests/test_scanner_static.py, .github/workflows/tests/test_corrections_2026_12_25.py, README.md, AGENTS.md, GUIDE_COMPLET_DEPOT.md, NOTES_CORRECTIONS.md, CHANGELOG.md, index.html ; dépôt Bourse_Pepites : index.html.
 
 ---
 Note complémentaire (23/12/2026) — paliers de probabilité
