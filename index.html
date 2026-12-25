@@ -68,7 +68,7 @@ const ACTIONS_API = `https://api.github.com/repos/${ACTIONS_REPO}/contents/${ACT
 const HORIZON = 30;
 const $ = s => document.querySelector(s);
 const eur = n => n.toLocaleString("fr-FR", {style: "currency", currency: "EUR"});
-const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
 const fd = s => new Date(s).toLocaleDateString("fr-FR", {day: "numeric", month: "short"});
 const LABEL = {achat: "Achat", en_cours: "Achat", non_prise: "Non prise", objectif_atteint: "Objectif atteint", cible_atteinte: "Objectif atteint", stop_atteint: "Stop atteint", delai_depasse: "Délai dépassé", vendue: "Vendue"};
 const CLE = a => a.ticker + "|" + a.date_alerte;
@@ -104,6 +104,30 @@ async function chargerStatut() {
   } catch (e) { return null; }
 }
 
+async function chargerActions() {
+  try {
+    const r = await fetch(ACTIONS_API + "?t=" + Date.now(), {headers: {Accept: "application/vnd.github+json"}, cache: "no-store"});
+    if (!r.ok) return {};
+    const j = await r.json();
+    const data = JSON.parse(b64dec(j.content) || "{}");
+    return data && typeof data === "object" ? data : {};
+  } catch (e) { return {}; }
+}
+
+function fusionnerActions(actions) {
+  REG.a = REG.a || {};
+  let change = false;
+  for (const [key, act] of Object.entries(actions || {})) {
+    if (!act || typeof act !== "object") continue;
+    if (Object.prototype.hasOwnProperty.call(REG.a, key)) continue;
+    if (act.statut === "non_prise") REG.a[key] = {statut: "non_prise", pris: false};
+    else if (act.sortie !== null && act.sortie !== undefined && act.sortie !== "") REG.a[key] = {sortie: Number(act.sortie)};
+    else continue;
+    change = true;
+  }
+  if (change) sauver();
+}
+
 function calc(a) {
   const o = ov(a), entree = o.entree ?? a.prix_alerte, qte = o.qte ?? a.quantite;
   const statut = o.sortie != null ? "vendue" : (o.statut ?? a.statut);
@@ -133,12 +157,14 @@ function graphique(a, c) {
 
   const current = Number(c.px);
   const target = Number(a.prix_cible);
-  const probability = Number(a.p_win);
+  const probability = (a.p_win === null || a.p_win === undefined || a.p_win === "") ? NaN : Number(a.p_win);
   let reachable = current >= target;
   if (!reachable && Number.isFinite(probability)) reachable = probability >= 0.5;
   if (c.statut === "stop_atteint" || c.statut === "delai_depasse") reachable = false;
   if (c.statut === "objectif_atteint" || c.statut === "cible_atteinte") reachable = true;
   const trajectoryColor = reachable ? "var(--ok)" : "var(--ko)";
+  const couleur = Number.isFinite(probability) ? trajectoryColor : "var(--mut)";
+  const etat = !Number.isFinite(probability) ? "à évaluer" : reachable ? "atteignable" : "non atteignable";
 
   const vals = h.map(x => Number(x[1])).concat([c.entree, target], trajectory.map(x => x[1]));
   const mn = Math.min(...vals), mx = Math.max(...vals);
@@ -148,10 +174,10 @@ function graphique(a, c) {
   const hl = (v, col) => `<line x1="${P}" x2="${W - P}" y1="${Y(v)}" y2="${Y(v)}" stroke="${col}" stroke-dasharray="4 3"/>`;
   return `<svg class="gr" viewBox="0 0 ${W} ${H}" role="img" aria-label="Cours réel et trajectoire calculée vers l'objectif">
     ${hl(target, "var(--mut)")}${hl(c.entree, "var(--mut)")}
-    <polyline points="${targetPoints}" fill="none" stroke="${trajectoryColor}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+    <polyline points="${targetPoints}" fill="none" stroke="${couleur}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
     <polyline points="${points}" fill="none" stroke="var(--txt)" stroke-width="1.6"/>
   </svg>
-  <div class="ligne"><span>${fd(h[0][0])}</span><span>cours réel · <span style="color:${trajectoryColor};font-weight:600">trajectoire ${reachable ? "atteignable" : "non atteignable"}</span></span><span>${fd(h[n - 1][0])}</span></div>`;
+  <div class="ligne"><span>${fd(h[0][0])}</span><span>cours réel · <span style="color:${couleur};font-weight:600">trajectoire ${etat}</span></span><span>${fd(h[n - 1][0])}</span></div>`;
 }
 
 function detail(a, c) {
@@ -162,9 +188,9 @@ function detail(a, c) {
       <div><label>Quantité</label><input id="q" type="number" step="1" inputmode="numeric" value="${c.qte}"></div>
       <div><label>Prix de sortie (€)</label><input id="s" type="number" step="0.01" inputmode="decimal" value="${c.o.sortie ?? ""}" placeholder="pas vendue"></div>
     </div>
-    <div class="btns"><button class="pri" onclick="enregistrer('${k}')">Enregistrer</button>
-      <button onclick="reinit('${k}')">Réinitialiser</button>
-      <button class="dng" onclick="masquer('${k}')">Je ne l'ai pas prise</button></div></div>`;
+    <div class="btns"><button class="pri" data-action="enregistrer" data-k="${k}">Enregistrer</button>
+      <button data-action="reinit" data-k="${k}">Réinitialiser</button>
+      <button class="dng" data-action="masquer" data-k="${k}">Je ne l'ai pas prise</button></div></div>`;
 }
 
 function carte(a) {
@@ -173,7 +199,7 @@ function carte(a) {
   if (c.statut === "objectif_atteint" || c.statut === "cible_atteinte" || c.statut === "vendue") voyant = "🟢";
   else if (c.statut === "delai_depasse" || c.statut === "stop_atteint") voyant = "🔴";
 
-  return `<div class="carte"><div class="clic" onclick="basculer('${k}')">
+  return `<div class="carte"><div class="clic" data-action="basculer" data-k="${k}">
     <div class="haut"><div><span class="nom">${voyant} ${esc(a.nom)}</span> <span class="tick">${esc(a.ticker)}${a.strategie ? " · " + esc(a.strategie) : ""}</span></div>
       <span class="badge ${c.statut}">${LABEL[c.statut] || esc(c.statut)}</span></div>
     <div class="barre"><i style="width:${c.prog.toFixed(0)}%"></i></div>
@@ -198,8 +224,8 @@ function afficher() {
   if (ouv.length) html += "<h2>En cours</h2>" + ouv.map(([a]) => carte(a)).join("");
   if (fin.length) html += "<h2>Terminées</h2>" + fin.map(([a]) => carte(a)).join("");
   if (masquees.length) {
-    html += `<h2 class="clic" onclick="MASQUEES=!MASQUEES;afficher()">Non prises (${masquees.length}) ${MASQUEES ? "▲" : "▼"}</h2>`;
-    if (MASQUEES) html += masquees.map(a => `<div class="carte haut"><span>${esc(a.nom)} <span class="tick">${esc(a.ticker)} · ${fd(a.date_alerte)}</span></span><button onclick="restaurer('${esc(CLE(a))}')">Restaurer</button></div>`).join("");
+    html += `<h2 class="clic" data-action="basculer-masquees">Non prises (${masquees.length}) ${MASQUEES ? "▲" : "▼"}</h2>`;
+    if (MASQUEES) html += masquees.map(a => `<div class="carte haut"><span>${esc(a.nom)} <span class="tick">${esc(a.ticker)} · ${fd(a.date_alerte)}</span></span><button data-action="restaurer" data-k="${esc(CLE(a))}">Restaurer</button></div>`).join("");
   }
   $("#liste").innerHTML = html || '<div class="vide">Aucune alerte pour l\'instant.</div>';
   const formatDate = value => value
@@ -226,8 +252,13 @@ const maj = (k, f) => { REG.a = REG.a || {}; REG.a[k] = f(REG.a[k] || {}); sauve
 const nombre = id => { const x = parseFloat(String($("#" + id).value).replace(",", ".")); return isFinite(x) ? x : null; };
 function basculer(k) { OUVERT = OUVERT === k ? null : k; afficher(); }
 function enregistrer(k) {
-  const a = trouver(k), e = nombre("e"), q = nombre("q"), s = nombre("s");
-  maj(k, o => ({...o, entree: e !== null && e !== a.prix_alerte ? e : null, qte: q !== null && q !== a.quantite ? q : null, sortie: s}));
+  const a = trouver(k);
+  if (!a) return;
+  const e = nombre("e"), q = nombre("q"), s = nombre("s");
+  const entree = e !== null && e > 0 && e !== a.prix_alerte ? e : null;
+  const qte = q !== null && q > 0 && Number.isInteger(q) && q !== a.quantite ? q : null;
+  const sortie = s !== null && s > 0 ? s : null;
+  maj(k, o => ({...o, entree, qte, sortie}));
 }
 function reinit(k) { maj(k, () => ({})); }
 function masquer(k) { OUVERT = null; maj(k, o => ({...o, statut: "non_prise", pris: false})); }
@@ -301,7 +332,19 @@ function majJeton(v) {
   if (jeton()) synchroTout();
 }
 
-Promise.all([charger(), chargerStatut()]).then(([d, st]) => { DATA = d; STATUT = st; afficher(); }).catch(() => { $("#maj").textContent = "Impossible de charger les données."; });
+document.addEventListener("click", e => {
+  const el = e.target.closest("[data-action]");
+  if (!el) return;
+  const k = el.dataset.k, action = el.dataset.action;
+  if (action === "basculer") basculer(k);
+  else if (action === "enregistrer") enregistrer(k);
+  else if (action === "reinit") reinit(k);
+  else if (action === "masquer") masquer(k);
+  else if (action === "restaurer") restaurer(k);
+  else if (action === "basculer-masquees") { MASQUEES = !MASQUEES; afficher(); }
+});
+
+Promise.all([charger(), chargerStatut(), chargerActions()]).then(([d, st, act]) => { DATA = d; STATUT = st; fusionnerActions(act); afficher(); }).catch(() => { $("#maj").textContent = "Impossible de charger les données."; });
 </script>
 </body>
 </html>

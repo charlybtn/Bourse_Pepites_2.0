@@ -282,9 +282,14 @@ def save():
         return 0
     conn = sqlite3.connect(DB)
     try:
-        conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        checkpoint = conn.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()
     finally:
         conn.close()
+    if checkpoint and int(checkpoint[0]) != 0:
+        raise PersistError(f"Checkpoint WAL incomplet (code {checkpoint[0]}) : sauvegarde refusée pour ne pas perdre le journal")
+    wal_file = ROOT / "cache_bourse.sqlite3-wal"
+    if wal_file.exists() and wal_file.stat().st_size > 0:
+        raise PersistError("Fichier WAL encore présent après checkpoint : sauvegarde refusée pour ne pas perdre le journal")
     _check_database(DB)
     local_profile = _database_profile(DB)
     state = _remote_branch_state()

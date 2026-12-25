@@ -141,6 +141,10 @@ def resolve_isin(ticker: str, exchange: str = "", company_name: str = "") -> tup
                 continue
             if wanted_name and row_name and not name_match and not ticker_match:
                 continue
+            # Une correspondance par le nom seul exige une place confirmée.
+            venue_confirmed = bool(row_venue and wanted_exchange and row_venue == wanted_exchange)
+            if name_match and not ticker_match and not venue_confirmed:
+                continue
             key = str(row.get("key") or row.get("isin") or "").strip().upper()
             if _valid_isin(key):
                 matches.append(key)
@@ -480,6 +484,9 @@ def fetch_euronext_history(isin: str, mic: str, start_date: str, end_date: str) 
             timeout=(10, 40),
             headers={"User-Agent": EURONEXT_UA, "Accept": "text/csv,*/*", "Referer": f"https://live.euronext.com/en/popout-page/getHistoricalPrice/{product}"},
         )
+        if response.status_code == 404:
+            # Aucun historique publié pour ce produit : ce n'est pas une panne de la source.
+            return []
         if response.status_code != 200:
             _euronext_failures += 1
             return []

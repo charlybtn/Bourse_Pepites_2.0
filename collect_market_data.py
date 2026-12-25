@@ -10,6 +10,11 @@ import market_data_sources as extra_sources
 LOG = logging.getLogger("collect_market_data")
 YAHOO_CIRCUIT_OPEN = False
 NEWS_FETCH_FAILED = set()
+FUNDAMENTALS_PAUSED = False
+
+
+class _FundamentalsPaused(Exception):
+    pass
 
 def safe_symbol(symbol):
     return re.sub(r"[^A-Za-z0-9._=^+-]", "_", symbol)
@@ -312,9 +317,10 @@ def main():
     bp.DRY_RUN = False
     bp.YAHOO_CIRCUIT_OPEN = bp.yahoo_circuit_is_open()
     bp.SCREENER_INCOMPLETE = False
-    global YAHOO_CIRCUIT_OPEN, NEWS_FETCH_FAILED
+    global YAHOO_CIRCUIT_OPEN, NEWS_FETCH_FAILED, FUNDAMENTALS_PAUSED
     YAHOO_CIRCUIT_OPEN = False
     NEWS_FETCH_FAILED = set()
+    FUNDAMENTALS_PAUSED = False
     bp.DEADLINE = time.monotonic() + args.max_runtime * 60 - bp.CFG.safety_seconds
     bp._purge_parquet_cache()
     output = args.output_dir
@@ -397,6 +403,7 @@ def main():
     def process_history(symbol, history, volume_trash_updates):
         """Traite un historique valide. Retourne ok, volume, score, erreur, circuit ou circuit_after."""
         nonlocal valid_total, volume_quality_rejected
+        global FUNDAMENTALS_PAUSED
         try:
             coverage = bp.history_volume_coverage(history, lookback=60)
             if coverage < bp.CFG.min_active_volume_ratio:
@@ -418,6 +425,8 @@ def main():
             fundamentals_failed = False
             fundamentals_enriched = False
             try:
+                if FUNDAMENTALS_PAUSED:
+                    raise _FundamentalsPaused()
                 fundamentals = bp.get_fundamental_info(symbol)
                 cached_isin = bp.get_cached_isin(symbol)
                 if cached_isin:
@@ -442,12 +451,18 @@ def main():
                             if profile.get("source_url"):
                                 fundamentals["external_profile_url"] = profile["source_url"]
                             fundamentals_enriched = True
+            except _FundamentalsPaused:
+                fundamentals = {}
+                fundamentals_failed = True
             except Exception as exc:
-                LOG.exception("Fondamentaux indisponibles pour %s", symbol)
                 fundamentals = {}
                 fundamentals_failed = True
                 if bp.is_yahoo_rate_limit_error(exc):
-                    bp.open_yahoo_circuit(f"fondamentaux {symbol}: {type(exc).__name__}: {exc}")
+                    if not FUNDAMENTALS_PAUSED:
+                        LOG.warning("Fondamentaux Yahoo en pause pour ce run (%s) : la collecte des historiques continue", type(exc).__name__)
+                    FUNDAMENTALS_PAUSED = True
+                else:
+                    LOG.exception("Fondamentaux indisponibles pour %s", symbol)
             if bp.YAHOO_CIRCUIT_OPEN or YAHOO_CIRCUIT_OPEN:
                 return "circuit"
             if fundamentals_enriched:

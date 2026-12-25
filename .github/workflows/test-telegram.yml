@@ -3,9 +3,17 @@ name: Test Telegram
 on:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: test-telegram-${{ github.repository }}
+  cancel-in-progress: false
+
 jobs:
   envoi:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Envoyer un message
         env:

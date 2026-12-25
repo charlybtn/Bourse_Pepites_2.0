@@ -202,11 +202,11 @@ def main():
         print(f"Fusion : {final['shards_received']}/{final['shards_expected']} shards (manquants {final['shards_missing']}, incomplets {final['shards_incomplete']}), {final['histories_available']} historiques dont {final['histories_without_isin']} sans ISIN (⚠️ signalés), {final['metadata_available']} fiches, {final['duplicate_isin_removed']} doublons ISIN")
         if final["shards_received"] == 0:
             return 1
-        # Si tous les shards attendus sont présents MAIS avec des écarts de comptage
-        # entre manifests et fichiers, l'artefact est incohérent : on échoue au merge
-        # plutôt que de le publier et de laisser le run 2 échouer (symptôme décalé).
-        if final["shards_received"] == args.expected and final.get("count_mismatches"):
-            print(f"ATTENTION : {len(final['count_mismatches'])} écart(s) de comptage détecté(s) malgré {final['shards_received']}/{args.expected} shards reçus. Arrêt pour éviter de publier un artefact incohérent.")
+        # Tout écart de comptage entre un manifest et ses fichiers rend l'artefact
+        # incohérent, même si des shards manquent : on échoue au merge plutôt que
+        # de publier un artefact incohérent.
+        if final.get("count_mismatches"):
+            print(f"ATTENTION : {len(final['count_mismatches'])} écart(s) de comptage détecté(s) avec {final['shards_received']}/{args.expected} shards reçus. Arrêt pour éviter de publier un artefact incohérent.")
             return 2
         return 0
     manifest = verify(args.dir)

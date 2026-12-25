@@ -1,6 +1,13 @@
 Notes de déploiement (état actuel)
 
 ---
+Note complémentaire (26/12/2026) — corrections de l'audit des runs #104–#106
+
+Corrections appliquées : compteur `seances` après l'heure d'alerte (clôture Paris 17:30) ; `suivi.json` corrompu sauvegardé en `.corrompu` avant relecture distante ; écritures locales atomiques ; `p_win: null` neutre sur le site, actions `memoire_alertes.json` fusionnées au chargement, plus de `onclick` inline, saisies validées ; dossier d'exclusion bloquant si `suivi.json` est illisible ; gain net vérifié au prix d'achat maximal (`prix × 1,01`) ; `_apply_shard_updates` transactionnel et bandes reprises dans `completed_bands` ; `merge_shards.py` échoue sur tout écart de comptage ; checkpoint WAL contrôlé dans `persist_history.save` ; pause des fondamentaux sans arrêter les historiques ; 404 Euronext non compté comme échec ; correspondance ISIN par nom seul soumise à une place confirmée ; validation JSON avant commit du scan ; `test-telegram.yml` borné ; test de reset isolé de `memoire_rejets_24h.json`.
+Les seuils ne changent pas : `MIN_WIN_PROBABILITY=0.60`, paliers 55→0,59 ; 70→0,57 ; 85→0,56 ; 100→0,55, `MIN_NET_GAIN_PCT=10.0`, borne basse 0,40.
+Fichiers modifiés : suivi.py, index.html, agents_bourse.py, collect_market_data.py, merge_universe.py, merge_shards.py, persist_history.py, market_data_sources.py, .github/workflows/bourse-pepites.yml, .github/workflows/test-telegram.yml, .github/workflows/tests/test_pipeline_robustness.py, .github/workflows/tests/test_corrections_2026_12_26.py (nouveau), AGENTS.md, GUIDE_COMPLET_DEPOT.md, README.md, CHANGELOG.md, NOTES_CORRECTIONS.md, RAPPORT_CORRECTIONS.md.
+
+---
 Note complémentaire (25/12/2026) — dépôt autonome
 
 `Bourse_Pepites_2.0` fonctionne seul : Cronjob.org continue de déclencher son workflow mémoire (`workflow_dispatch`), le run 2 suit par `workflow_run`, et le site est publié par GitHub Pages à l'adresse `https://charlybtn.github.io/Bourse_Pepites_2.0/`. Le site lit uniquement les fichiers de `Bourse_Pepites_2.0`. Aucun `schedule` GitHub Actions n'est ajouté (choix de garder Cronjob.org). L'ancien dépôt `Bourse_Pepites` est supprimé.
@@ -11,7 +18,7 @@ Note complémentaire (25/12/2026) — gain net en pourcentage et alerte unique
 
 Règle validée par l'utilisateur : le seuil fixe de 40 € de gain net (`MIN_NET_GAIN_EUR`) est supprimé. Le gain net minimal est 10 % du montant investi (`MIN_NET_GAIN_PCT`, défaut 10.0), après frais de courtage et prélèvements de 18,6 %. Sur 250 € investis, cela fait 25 € nets (environ 13 % de hausse du cours avant impôts et frais). Une seule alerte est envoyée par run : parmi les titres qui passent tous les filtres, le titre retenu a la plus haute chance de réussite (`p_win`) ; le gain net en euros départage les ex æquo. `MAX_ALERTES_PAR_RUN` est supprimé. La télémétrie expose `min_net_gain_pct` et `min_net_gain_pct_required`.
 Dossier d'exclusion (même date) : le délai fixe anti-spam de 30 jours est supprimé. Un titre envoyé reste exclu tant que son alerte est ouverte sur le site (statut `achat` ou `en_cours` dans `suivi.json`). Il sort du dossier en cas de vente (prix de sortie enregistré), de suppression (« Je ne l'ai pas prise ») ou de fermeture automatique (objectif, stop, délai de 30 séances). Le tableau de bord synchronise ces actions dans `memoire_alertes.json` via l'API GitHub avec un jeton saisi sur le téléphone. Restaurer une alerte non prise remet le titre dans le dossier.
-Fichiers modifiés : agents_bourse.py, .github/workflows/tests/test_scanner_static.py, .github/workflows/tests/test_corrections_2026_12_25.py, README.md, AGENTS.md, GUIDE_COMPLET_DEPOT.md, NOTES_CORRECTIONS.md, CHANGELOG.md, index.html ; dépôt Bourse_Pepites : index.html.
+Fichiers modifiés : agents_bourse.py, .github/workflows/tests/test_scanner_static.py, .github/workflows/tests/test_corrections_2026_12_25.py, README.md, AGENTS.md, GUIDE_COMPLET_DEPOT.md, NOTES_CORRECTIONS.md, CHANGELOG.md, index.html.
 
 ---
 Note complémentaire (23/12/2026) — paliers de probabilité

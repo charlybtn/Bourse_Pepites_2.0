@@ -1,5 +1,17 @@
 # CHANGELOG — Bourse Pépites
 
+## [2026-12-26] — Corrections de l'audit des runs #104–#106
+
+- **Suivi** : le compteur `seances` ne compte plus la séance du jour de l'alerte quand l'alerte est donnée après la clôture (exemple : alerte le 22/12 à 23:00 → `seances=2` le 24/12). Un `suivi.json` local corrompu est copié en `suivi.json.corrompu` avant relecture distante. Les écritures locales sont atomiques et un échec d'écriture est journalisé.
+- **Tableau de bord** : `p_win: null` affiche une trajectoire grise « à évaluer » au lieu de rouge. Les actions `memoire_alertes.json` sont lues et fusionnées au chargement sans écraser un choix local. Plus de `onclick` inline (délégation `data-action`, apostrophe échappée). Saisies validées (prix positifs, quantité entière positive).
+- **Dossier d'exclusion** : échec fermé. Si `suivi.json` est illisible sur GitHub, le scan n'envoie aucune alerte (`ExclusionFolderError`).
+- **Gain net** : vérifié au prix d'achat maximal (`prix × 1,01`), le plus défavorable ; seuils `MIN_NET_GAIN_PCT` et `MIN_WIN_PROBABILITY` inchangés.
+- **Découverte et fusion** : `merge_universe._apply_shard_updates` est transactionnel (rollback et fusion en échec) ; les bandes reprises figurent dans `completed_bands`. `merge_shards.py` retourne 2 pour tout écart de comptage, même avec des shards manquants.
+- **Persistance** : `persist_history.save` contrôle le résultat du checkpoint WAL et refuse la sauvegarde si le fichier `-wal` reste présent.
+- **Collecte** : une limite Yahoo sur les fondamentaux met les fondamentaux en pause pour le run sans arrêter la collecte des historiques. Un 404 Euronext n'est plus compté comme échec ; une correspondance ISIN par le nom seul exige une place confirmée.
+- **Workflows** : le job `scan` valide les JSON avant commit et se positionne explicitement sur la branche source ; `test-telegram.yml` a permissions, concurrence et timeout. Aucun `schedule` GitHub (Cronjob.org conservé).
+- **Tests** : nouveau fichier `.github/workflows/tests/test_corrections_2026_12_26.py` ; le test de reset isole `bp.REJECTION_FILE` pour ne plus supprimer `memoire_rejets_24h.json`.
+
 ## [2026-12-25] — Dépôt Bourse_Pepites_2.0 autonome et site migré
 
 - **Planification** : Cronjob.org reste le déclencheur du workflow mémoire de `Bourse_Pepites_2.0` via `workflow_dispatch`. Aucun `schedule` GitHub Actions n'est ajouté. Le run 2 suit par `workflow_run`.
@@ -13,7 +25,7 @@
 - **Télémétrie** : `config.min_net_gain_pct`, `audit.potential_net_gain_eur.min_net_gain_pct_required`, `near_misses[].net_pct` et `near_misses[].min_net_gain_pct`.
 - **Alerte unique** : parmi tous les titres qui passent les filtres et qui ne sont pas dans le dossier d'exclusion, une seule alerte est retenue. Priorité à la chance de réussite (`p_win` décroissant), puis au gain net en euros en cas d'égalité. `MAX_ALERTES_PAR_RUN` est supprimé.
 - **Dossier d'exclusion aligné sur le site** : suppression du délai fixe anti-spam de 30 jours (`DELAI_ANTI_SPAM_JOURS`, `anti_spam_days`). Un titre envoyé sur Telegram reste exclu tant que son alerte est ouverte dans `suivi.json` (`achat`/`en_cours`). Il sort du dossier après une vente, une suppression (« Je ne l'ai pas prise ») ou une fermeture automatique (objectif, stop, délai de 30 séances). Le tableau de bord écrit ces actions dans `memoire_alertes.json` via l'API GitHub avec un jeton stocké sur le téléphone ; le scan lit ce fichier via `load_exclusion_tickers`.
-- **Tests et documentation** : `test_scanner_static.py`, `test_corrections_2026_12_25.py`, README.md, AGENTS.md, GUIDE_COMPLET_DEPOT.md, NOTES_CORRECTIONS.md et index.html (ainsi que le tableau de bord du dépôt Bourse_Pepites) mis à jour.
+- **Tests et documentation** : `test_scanner_static.py`, `test_corrections_2026_12_25.py`, README.md, AGENTS.md, GUIDE_COMPLET_DEPOT.md, NOTES_CORRECTIONS.md et index.html mis à jour.
 
 ## [2026-12-24] — Corrections du rapport DeepSeek et harmonisation des docs
 

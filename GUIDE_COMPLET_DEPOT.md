@@ -97,10 +97,10 @@ collect_market_data.py
 Collecteur du run 1. Il charge l'univers et les files de reprise, télécharge ou met à jour les historiques, récupère les actualités, enrichit les métadonnées, enregistre les données dans SQLite et crée pipeline_data/ avec les historiques, les métadonnées et le manifeste. La purge du cache parquet est faite une seule fois au démarrage.
 
 merge_shards.py
-Fusion des 12 artefacts de shards. Additionne les compteurs, conserve la provenance du shard, déduplique par ISIN, écrit le manifest final. Lit dynamiquement HISTORY_REFRESH_HOURS depuis agents_bourse. Retourne un code 2 si les 12 shards sont présents mais avec des écarts de comptage (arrêt au merge plutôt qu'au run 2).
+Fusion des 12 artefacts de shards. Additionne les compteurs, conserve la provenance du shard, déduplique par ISIN, écrit le manifest final. Lit dynamiquement HISTORY_REFRESH_HOURS depuis agents_bourse. Retourne un code 2 dès qu'un écart de comptage est détecté entre un manifest et ses fichiers, même si des shards manquent (arrêt au merge plutôt qu'au run 2).
 
 persist_history.py
-Outil de sauvegarde permanente de la base SQLite. La commande restore restaure le dernier snapshot de la branche du shard (history-store-<N>) ou history-store-discovery. La commande save effectue les contrôles, prépare la compression et publie le snapshot.
+Outil de sauvegarde permanente de la base SQLite. La commande restore restaure le dernier snapshot de la branche du shard (history-store-<N>) ou history-store-discovery. La commande save effectue les contrôles (intégrité SQLite, checkpoint WAL vérifié et absence de fichier -wal restant), prépare la compression et publie le snapshot.
 
 market_data_sources.py
 Sources complémentaires. Le module interroge le référentiel public Twelve Data (`resolve_isin_twelvedata`, sans clé, abandonné pour le run en cas de refus) et Aandelenpagina pour rechercher des ISIN ou des informations descriptives et utilise GDELT DOC 2.0 comme source secondaire d'actualités. Il valide les ISIN et tente de vérifier la correspondance ticker/place.
@@ -121,7 +121,7 @@ icon-192.png et icon-512.png
 Icônes PWA.
 
 index.html
-Interface web du tableau de bord. Lit suivi.json, affiche les alertes et les positions, calcule les gains/pertes estimés et permet de modifier les informations de suivi. Les choix (vente, « Je ne l'ai pas prise », restauration) sont synchronisés dans memoire_alertes.json du dépôt Bourse_Pepites_2.0 via l'API GitHub quand un jeton GitHub est saisi dans le champ prévu ; le jeton reste seulement dans le navigateur du téléphone. Le graphique présente le cours réel en blanc et une trajectoire vers l'objectif. La couleur de la trajectoire est calculée à partir de p_win (vert à partir de 50 %, rouge en dessous). Ce seuil est uniquement un indicateur visuel et ne modifie pas le funnel de sélection.
+Interface web du tableau de bord. Lit suivi.json, affiche les alertes et les positions, calcule les gains/pertes estimés et permet de modifier les informations de suivi. Au chargement, elle lit aussi memoire_alertes.json et fusionne les actions distantes sans écraser un choix local. Les choix (vente, « Je ne l'ai pas prise », restauration) sont synchronisés dans memoire_alertes.json du dépôt Bourse_Pepites_2.0 via l'API GitHub quand un jeton GitHub est saisi dans le champ prévu ; le jeton reste seulement dans le navigateur du téléphone. Le graphique présente le cours réel en blanc et une trajectoire vers l'objectif. La couleur de la trajectoire est calculée à partir de p_win (vert à partir de 50 %, rouge en dessous ; gris neutre « à évaluer » quand p_win est vide). Ce seuil est uniquement un indicateur visuel et ne modifie pas le funnel de sélection. Les boutons utilisent des attributs data-action (pas de onclick inline) et les saisies sont validées.
 
 manifest.json
 Manifeste PWA : nom, nom court, description, page de démarrage, mode d'affichage, couleurs et icônes.
@@ -142,7 +142,13 @@ requirements.txt
 Dépendances Python : yfinance==0.2.66, pandas, numpy, requests, pytest, curl_cffi, pyarrow, pyyaml.
 
 suivi.json
-Données lues par le tableau de bord. Contient les alertes et positions suivies, plus les dates de mise à jour.
+Données lues par le tableau de bord. Contient les alertes et positions suivies, plus les dates de mise à jour. Le compteur seances ne compte que les séances postérieures à l'heure d'alerte (clôture Paris 17:30). Un fichier local corrompu est conservé en suivi.json.corrompu avant restauration depuis GitHub.
+
+actions_choisies.json
+Liste informative des titres choisis par l'utilisateur (format Yahoo, champ tickers). Lue par fetch_chosen_stocks au job merge du run 1 ; ne modifie ni les seuils ni le funnel.
+
+actions_choisies_stats.json
+Statistiques hors ligne des titres choisis, produit par le run 2 : cours, date, variations 1/5/20/60 séances, MM20, MM50, RSI14, direction et tendance, plus les compteurs et variations moyennes. Commité par l'étape Git du workflow scan.
 
 5. Données générées à l'exécution qui ne sont pas des fichiers source de l'archive
 

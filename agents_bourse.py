@@ -820,8 +820,25 @@ def exclusion_tickers_from_data(suivi_data, actions):
         excluded.add(ticker)
     return excluded
 
+class ExclusionFolderError(RuntimeError):
+    """Le dossier d'exclusion ne peut pas être lu de façon fiable."""
+
+
 def load_exclusion_tickers():
+    """Dossier d'exclusion des alertes ouvertes. Une lecture GitHub en échec lève
+    ExclusionFolderError : le scan n'envoie alors aucune alerte (échec fermé)."""
     suivi_data, _ = github_read("suivi.json")
+    if not isinstance(suivi_data, dict):
+        if github_enabled():
+            state, _sha = _github_file_state("suivi.json")
+            if state == "error":
+                raise ExclusionFolderError("Dossier d'exclusion illisible : suivi.json indisponible sur GitHub")
+            suivi_data = {}
+        else:
+            path = ROOT / "suivi.json"
+            if path.exists():
+                raise ExclusionFolderError("Dossier d'exclusion illisible : suivi.json local corrompu")
+            suivi_data = {}
     return exclusion_tickers_from_data(suivi_data, load_memory())
 
 # Nom historique : TTL réel = 30 jours (REJECTION_TTL_HOURS), pas 24h.
@@ -2800,7 +2817,7 @@ def reset_universe_all(delete_state_files=False):
     conn = cache_connection()
     cleared = []
     try:
-        for table in ("trash_memory", "universe_membership", "isin_lookup_cache", "discovery_state", "history_quarantine"):
+        for table in ("trash_memory", "universe_membership", "isin_lookup_cache", "discovery_state", "history_quarantine", "history_retry"):
             try:
                 conn.execute(f"DELETE FROM {table}")
                 cleared.append(table)
@@ -3017,7 +3034,8 @@ def run_scan(args):
             max_entry = price * 1.01
             exit_price = price * (1 + target_pct / 100)
             qty = quantity_for(price)
-            net, net_pct = net_gain(price, exit_price, qty)
+            # Gain net vérifié au prix d'achat maximal (prix courant + 1 %), le plus défavorable.
+            net, net_pct = net_gain(max_entry, exit_price, qty)
             if not math.isfinite(net) or net <= 0 or net_pct < CFG.min_net_gain_pct:
                 count("below_min_net_gain")
                 remember_rejection(rejected_this_run, ticker, "below_min_net_gain")
@@ -3060,15 +3078,23 @@ def run_scan(args):
     scored.sort(key=lambda c: (c["p_win"], c["net_gain"]), reverse=True)
     near_misses_candidates.sort(key=lambda c: c["proximity"], reverse=True)
     near_misses = near_misses_candidates[:10]
-    folder = load_exclusion_tickers() if not DRY_RUN else set()
+    folder = set()
+    if not DRY_RUN:
+        try:
+            folder = load_exclusion_tickers()
+        except ExclusionFolderError as exc:
+            LOG.error("%s : aucune alerte envoyée sur ce run", exc)
+            errors["exclusion_folder"] = 1
+            folder = None
     alerts = []
-    for c in scored:
-        if c["net_pct"] < CFG.min_net_gain_pct:
-            continue
-        if c["ticker"].upper() in folder:
-            count("spam_filtered")
-            continue
-        alerts.append(c)
+    if folder is not None:
+        for c in scored:
+            if c["net_pct"] < CFG.min_net_gain_pct:
+                continue
+            if c["ticker"].upper() in folder:
+                count("spam_filtered")
+                continue
+            alerts.append(c)
     top_alerts = alerts[:1]
     if top_alerts:
         text = format_alerts(top_alerts)

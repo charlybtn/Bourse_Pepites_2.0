@@ -1,4 +1,4 @@
-> Document historique (13 décembre 2026). Les consignes ci-dessous décrivent l'état de l'époque et peuvent contredire les règles actuelles (ISIN facultatif, découverte unique, retries progressifs) ; les règles en vigueur sont dans AGENTS.md, section 2 bis.
+> Document historique (13 décembre 2026). Les consignes ci-dessous décrivent l'état de l'époque et peuvent contredire les règles actuelles (ISIN facultatif, découverte unique, retries progressifs) ; les règles en vigueur sont dans AGENTS.md, section 2 bis. Les liens vers l'ancien dépôt `charlybtn/Bourse_Pepites` (supprimé le 2026-12-25) sont conservés pour mémoire uniquement.
 
 > ⚠️ **[OBSOLÈTE]** La section « Paramètres conservés » ci-dessous contient des
 > valeurs qui ne sont PLUS en vigueur : 500 vérifications/run (aujourd'hui

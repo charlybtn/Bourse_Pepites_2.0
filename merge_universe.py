@@ -36,36 +36,40 @@ def _read_json(path, default=None):
 
 
 def _apply_shard_updates(conn, trash_rows, isin_rows, lookup_rows):
+    """Applique les mises à jour SQLite en une seule transaction. En cas d'erreur,
+    tout est annulé (rollback) et l'erreur est relancée pour arrêter la fusion."""
     applied = {"trash": 0, "isin": 0, "isin_lookup": 0}
     try:
         if trash_rows:
-            conn.executemany(
+            cursor = conn.executemany(
                 "INSERT INTO trash_memory(ticker,rejected_at,expires_at,reason,isin) VALUES(?,?,?,?,?) "
                 "ON CONFLICT(ticker) DO UPDATE SET rejected_at=excluded.rejected_at, "
                 "expires_at=excluded.expires_at, reason=excluded.reason, isin=excluded.isin "
                 "WHERE excluded.rejected_at >= trash_memory.rejected_at",
                 [(str(r[0]).upper(), float(r[3]), float(r[4]), str(r[1])[:160], str(r[2] or "")) for r in trash_rows],
             )
-            applied["trash"] = len(trash_rows)
+            applied["trash"] = max(0, int(cursor.rowcount or 0))
         if isin_rows:
-            conn.executemany(
+            cursor = conn.executemany(
                 "INSERT INTO isin_registry(ticker,isin,source,verified_at) VALUES(?,?,?,?) "
                 "ON CONFLICT(ticker) DO UPDATE SET isin=excluded.isin, source=excluded.source, "
                 "verified_at=excluded.verified_at WHERE excluded.verified_at >= isin_registry.verified_at",
                 [(str(r[0]).upper(), str(r[1]).upper(), str(r[2]), float(r[3])) for r in isin_rows],
             )
-            applied["isin"] = len(isin_rows)
+            applied["isin"] = max(0, int(cursor.rowcount or 0))
         if lookup_rows:
-            conn.executemany(
+            cursor = conn.executemany(
                 "INSERT INTO isin_lookup_cache(ticker,exchange,isin,status,expires_at) VALUES(?,?,?,?,?) "
                 "ON CONFLICT(ticker,exchange) DO UPDATE SET isin=excluded.isin, status=excluded.status, "
                 "expires_at=excluded.expires_at WHERE excluded.expires_at >= isin_lookup_cache.expires_at",
                 [(str(r[0]).upper(), str(r[1]).upper(), str(r[2] or ""), str(r[3]), float(r[4])) for r in lookup_rows],
             )
-            applied["isin_lookup"] = len(lookup_rows)
+            applied["isin_lookup"] = max(0, int(cursor.rowcount or 0))
         conn.commit()
-    except sqlite3.Error as exc:
-        LOG.warning("Application des mises à jour shard en échec : %s", exc)
+    except (sqlite3.Error, TypeError, ValueError) as exc:
+        conn.rollback()
+        LOG.error("Application des mises à jour shard en échec, transaction annulée : %s", exc)
+        raise
     return applied
 
 
@@ -198,6 +202,8 @@ def merge(shards_dir, output_dir, expected_shards=12):
     conn = bp.cache_connection()
     try:
         applied = _apply_shard_updates(conn, all_trash, all_isin, all_lookup)
+    except (sqlite3.Error, TypeError, ValueError) as exc:
+        return {"ok": False, "reason": "maj_sqlite_echec", "detail": str(exc), "missing": missing}
     finally:
         conn.close()
     LOG.info("Mises à jour SQLite appliquées : trash=%d, isin=%d, isin_lookup=%d", applied["trash"], applied["isin"], applied["isin_lookup"])
@@ -344,7 +350,7 @@ def merge(shards_dir, output_dir, expected_shards=12):
         "reused": False,
         "resume_count": 0,
         "total_bands": len(shard_payloads),
-        "completed_bands": merged_band_report["completed"],
+        "completed_bands": merged_band_report["completed"] + [list(b) for b in recovered_bands],
         "incomplete_bands": merged_band_report["incomplete"],
         "last_band": (merged_band_report["completed"] or [None])[-1],
         "partial_band": None,
@@ -384,6 +390,7 @@ def merge(shards_dir, output_dir, expected_shards=12):
         "divergent_shards": divergent_shards,
         "recovered_bands": recovered_bands,
         "recovered_symbols": recovered_symbols,
+        "completed_bands": merged_band_report["completed"] + [list(b) for b in recovered_bands],
         "euronext_discovery": euronext_stats,
         "candidates_count": len(candidates),
         "incomplete_count": len(incomplete_symbols),

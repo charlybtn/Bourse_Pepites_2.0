@@ -9,7 +9,7 @@ import os
 import pickle
 import re
 import sqlite3
-from datetime import datetime
+from datetime import datetime, time as dtime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -33,21 +33,34 @@ def _write_deferred():
     return os.getenv("GITHUB_WRITE_DEFER", "0").strip().lower() in {"1", "true", "oui", "yes", "on"}
 
 
-def _read():
-    local_exists = DATA_FILE.exists()
-    if local_exists:
+def _lire_local():
+    """Lit suivi.json local. Retourne (données ou None, fichier corrompu ?)."""
+    if not DATA_FILE.exists():
+        return None, False
+    try:
+        data = json.loads(DATA_FILE.read_text(encoding="utf-8"))
+        if isinstance(data, dict) and isinstance(data.get("alertes"), list):
+            return data, False
+        raise ValueError("structure invalide")
+    except Exception:
+        backup = DATA_FILE.with_name(DATA_FILE.name + ".corrompu")
         try:
-            data = json.loads(DATA_FILE.read_text(encoding="utf-8"))
-        except Exception:
-            data = {"alertes": [], "maj": _now().isoformat()}
-    else:
-        data = {"alertes": [], "maj": _now().isoformat()}
+            DATA_FILE.replace(backup)
+            LOG.error("suivi.json local illisible : copie conservée dans %s", backup.name)
+        except OSError:
+            LOG.error("suivi.json local illisible et copie impossible")
+        return None, True
+
+
+def _read():
+    local_data, corrupt = _lire_local()
+    data = local_data if local_data is not None else {"alertes": [], "maj": _now().isoformat()}
 
     sha = None
-    if _write_deferred() and local_exists:
+    if _write_deferred() and local_data is not None:
         # En écriture différée, le fichier local fait foi : relire GitHub écraserait
-        # les ajouts faits plus tôt dans le même run. S'il est absent, la lecture
-        # distante reste autorisée (le mode différé ne bloque que l'écriture).
+        # les ajouts faits plus tôt dans le même run. S'il est absent (ou corrompu),
+        # la lecture distante reste autorisée (le mode différé ne bloque que l'écriture).
         return data, sha
     token = os.getenv("GITHUB_TOKEN")
     repo = os.getenv("GITHUB_REPOSITORY")
@@ -64,12 +77,23 @@ def _read():
                 if isinstance(remote_data, dict) and isinstance(remote_data.get("alertes"), list):
                     data = remote_data
         except Exception:
+            if corrupt:
+                LOG.error("suivi.json distant illisible après fichier local corrompu : relecture impossible")
             pass
+    if corrupt and not data.get("alertes"):
+        LOG.warning("suivi.json repart des données distantes ou vides après corruption locale")
     return data, sha
 
 
 def _write(data, sha, message):
-    DATA_FILE.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+    payload = json.dumps(data, ensure_ascii=False, indent=1)
+    try:
+        tmp = DATA_FILE.with_name(DATA_FILE.name + ".tmp")
+        tmp.write_text(payload, encoding="utf-8")
+        os.replace(tmp, DATA_FILE)
+    except OSError as exc:
+        LOG.error("Écriture locale de suivi.json impossible : %s", type(exc).__name__)
+        return False
     # Règle 2.0 : en écriture différée, suivi.json est commité par l'étape Git du workflow scan.
     if _write_deferred():
         return True
@@ -135,7 +159,8 @@ def enregistrer_alerte(alerte):
     existantes.insert(0, nouvelle)
     data["alertes"] = existantes
     data["maj"] = _now().isoformat()
-    _write(data, sha, f"Suivi : ajout alerte {ticker}")
+    if not _write(data, sha, f"Suivi : ajout alerte {ticker}"):
+        LOG.error("Alerte %s non enregistrée dans suivi.json", ticker)
 
 
 def enregistrer_collecte(timestamp=None):
@@ -170,6 +195,29 @@ def _history_for_ticker(ticker, offline_data_dir, cache_db):
         except Exception:
             return None
     return None
+
+
+def _alerte_datetime(value):
+    try:
+        moment = datetime.fromisoformat(str(value))
+    except (TypeError, ValueError):
+        return None
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=PARIS)
+    return moment.astimezone(PARIS)
+
+
+def _seance_apres_alerte(date_str, alerte_dt):
+    """Vrai si la séance est postérieure à l'heure d'alerte (clôture Paris 17:30)."""
+    if alerte_dt is None:
+        return True
+    jour_alerte = alerte_dt.date().isoformat()
+    jour_seance = str(date_str)[:10]
+    if jour_seance > jour_alerte:
+        return True
+    if jour_seance < jour_alerte:
+        return False
+    return alerte_dt.time() < dtime(17, 30)
 
 
 def actualiser_suivi(
@@ -234,7 +282,8 @@ def actualiser_suivi(
         if session_rows:
             session_rows.sort(key=lambda x: x[0])
             alert["prix_actuel"] = session_rows[-1][1]
-            seances = sum(1 for row in session_rows if not alert_day or str(row[0]) >= alert_day)
+            alerte_dt = _alerte_datetime(alert.get("date_alerte"))
+            seances = sum(1 for row in session_rows if _seance_apres_alerte(row[0], alerte_dt))
             alert["seances"] = seances
 
         current_price = float(alert["prix_actuel"])
@@ -251,4 +300,5 @@ def actualiser_suivi(
 
     if changed:
         data["maj"] = _now().isoformat()
-        _write(data, sha, "Suivi : mise à jour des cours depuis mémoire locale")
+        if not _write(data, sha, "Suivi : mise à jour des cours depuis mémoire locale"):
+            LOG.error("Mise à jour de suivi.json non enregistrée")

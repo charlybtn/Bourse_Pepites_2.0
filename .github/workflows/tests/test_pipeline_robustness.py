@@ -248,6 +248,7 @@ def test_reset_universe_all_clears_trash_and_preserves_histories(cache, monkeypa
 
 def test_reset_universe_all_with_delete_files_removes_state_json(cache, monkeypatch, tmp_path):
     monkeypatch.setattr(bp, "ROOT", tmp_path)
+    monkeypatch.setattr(bp, "REJECTION_FILE", tmp_path / "memoire_rejets_24h.json")
     monkeypatch.setattr(bp, "DRY_RUN", True)
     state_file = tmp_path / "etat_scan_progression_shard0.json"
     state_file.write_text("{}", encoding="utf-8")
