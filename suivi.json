@@ -14,7 +14,7 @@
    "prix_achat_max": 39.506,
    "duree_estimee_seances": 15,
    "prix_actuel": 42.475,
-   "seances": 3,
+   "seances": 2,
    "statut": "achat",
    "historique": [
     [
@@ -114,6 +114,6 @@
    "p_low": null
   }
  ],
- "maj": "2026-12-25T15:20:25.179862+01:00",
+ "maj": "2026-12-25T18:16:05.528012+01:00",
  "collecte_maj": "2026-12-25T18:04:49.738860+01:00"
 }
