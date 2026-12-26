@@ -3,7 +3,7 @@
 ## [2026-12-26] — Corrections de l'audit des runs #104–#106
 
 - **Suivi** : le compteur `seances` ne compte plus la séance du jour de l'alerte quand l'alerte est donnée après la clôture (exemple : alerte le 22/12 à 23:00 → `seances=2` le 24/12). Un `suivi.json` local corrompu est copié en `suivi.json.corrompu` avant relecture distante. Les écritures locales sont atomiques et un échec d'écriture est journalisé.
-- **Tableau de bord** : `p_win: null` affiche une trajectoire grise « à évaluer » au lieu de rouge. Les actions `memoire_alertes.json` sont lues et fusionnées au chargement sans écraser un choix local. Plus de `onclick` inline (délégation `data-action`, apostrophe échappée). Saisies validées (prix positifs, quantité entière positive).
+- **Tableau de bord** : `p_win: null` n'affiche aucune trajectoire (légende « trajectoire non calculée »), au lieu d'une trajectoire rouge. Les actions `memoire_alertes.json` sont lues et fusionnées au chargement sans écraser un choix local. Plus de `onclick` inline (délégation `data-action`, apostrophe échappée). Saisies validées (prix positifs, quantité entière positive).
 - **Dossier d'exclusion** : échec fermé. Si `suivi.json` est illisible sur GitHub, le scan n'envoie aucune alerte (`ExclusionFolderError`).
 - **Gain net** : vérifié au prix d'achat maximal (`prix × 1,01`), le plus défavorable ; seuils `MIN_NET_GAIN_PCT` et `MIN_WIN_PROBABILITY` inchangés.
 - **Découverte et fusion** : `merge_universe._apply_shard_updates` est transactionnel (rollback et fusion en échec) ; les bandes reprises figurent dans `completed_bands`. `merge_shards.py` retourne 2 pour tout écart de comptage, même avec des shards manquants.

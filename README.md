@@ -13,7 +13,7 @@ Corrections du 2026-12-23 : la progression d'un shard est relue depuis `discover
 
 Corrections du 2026-12-24 (rapport DeepSeek) : en écriture différée, `suivi._read` lit le fichier local quand il existe et le fichier distant quand il est absent ; `merge_universe.py` conserve tous les shards même si les `generation_id` diffèrent et force alors `discovery_status = incomplete` ; une table ignorée par la fusion de `persist_history.py` (schéma différent) est signalée sur la sortie d'erreur.
 
-Corrections du 2026-12-26 (audit des runs #104–#106) : le compteur `seances` ne compte que les séances postérieures à l'heure d'alerte (clôture Paris 17:30) ; `suivi.json` corrompu est sauvegardé en `.corrompu` ; le tableau de bord traite `p_win: null` comme neutre (« à évaluer »), lit `memoire_alertes.json` au chargement, n'utilise plus de `onclick` inline et valide les saisies ; le dossier d'exclusion est bloquant si `suivi.json` est illisible ; le gain net est vérifié au prix d'achat maximal (`prix × 1,01`) ; `_apply_shard_updates` est transactionnel ; `merge_shards.py` échoue sur tout écart de comptage ; le checkpoint WAL est contrôlé avant sauvegarde ; une limite Yahoo sur les fondamentaux n'arrête plus la collecte des historiques.
+Corrections du 2026-12-26 (audit des runs #104–#106) : le compteur `seances` ne compte que les séances postérieures à l'heure d'alerte (clôture Paris 17:30) ; `suivi.json` corrompu est sauvegardé en `.corrompu` ; le tableau de bord n'affiche pas de trajectoire quand `p_win` est `null` (« trajectoire non calculée »), lit `memoire_alertes.json` au chargement, n'utilise plus de `onclick` inline et valide les saisies ; le dossier d'exclusion est bloquant si `suivi.json` est illisible ; le gain net est vérifié au prix d'achat maximal (`prix × 1,01`) ; `_apply_shard_updates` est transactionnel ; `merge_shards.py` échoue sur tout écart de comptage ; le checkpoint WAL est contrôlé avant sauvegarde ; une limite Yahoo sur les fondamentaux n'arrête plus la collecte des historiques.
 
 Les fichiers d'état (`etat_scan_progression_shard*.json`, `memoire_rejets_24h.json`, `memoire_alertes.json`, `derniere_execution.json`, `suivi.json`) partent de valeurs vides dans ce nouveau dépôt.
 
@@ -135,7 +135,7 @@ La sauvegarde permanente nécessite : `contents: write` dans le workflow (déjà
 
 ## Tableau de bord
 
-`index.html` conserve la courbe blanche du cours réel. Une seconde courbe montre la trajectoire entre le prix d'entrée et le prix cible sur l'horizon prévu. Sa couleur est recalculée à chaque actualisation à partir de la probabilité de réussite issue des simulations Monte-Carlo : verte si au moins 50 % des trajectoires simulées atteignent la cible, rouge en dessous.
+`index.html` conserve la courbe blanche du cours réel. Une seconde courbe montre la trajectoire entre le prix d'entrée et le prix cible sur l'horizon prévu. Sa couleur est recalculée à chaque actualisation à partir de la probabilité de réussite issue des simulations Monte-Carlo : verte si au moins 50 % des trajectoires simulées atteignent la cible, rouge en dessous. Si la probabilité n'est pas calculée (`p_win: null`), la trajectoire n'est pas dessinée et la légende indique « trajectoire non calculée ».
 
 ## Actions choisies
 

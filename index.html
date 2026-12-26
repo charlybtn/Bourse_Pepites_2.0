@@ -149,22 +149,22 @@ function graphique(a, c) {
   const total = Math.max(n, projectionEnd + 1);
   const X = i => P + i * (W - 2 * P) / Math.max(1, total - 1);
 
-  const trajectory = [];
-  for (let i = ia; i <= projectionEnd; i++) {
-    const ratio = (i - ia) / horizon;
-    trajectory.push([i, c.entree + (a.prix_cible - c.entree) * ratio]);
-  }
-
   const current = Number(c.px);
   const target = Number(a.prix_cible);
   const probability = (a.p_win === null || a.p_win === undefined || a.p_win === "") ? NaN : Number(a.p_win);
+  const evaluee = Number.isFinite(probability);
+  const trajectory = [];
+  if (evaluee) {
+    for (let i = ia; i <= projectionEnd; i++) {
+      const ratio = (i - ia) / horizon;
+      trajectory.push([i, c.entree + (a.prix_cible - c.entree) * ratio]);
+    }
+  }
   let reachable = current >= target;
-  if (!reachable && Number.isFinite(probability)) reachable = probability >= 0.5;
+  if (!reachable && evaluee) reachable = probability >= 0.5;
   if (c.statut === "stop_atteint" || c.statut === "delai_depasse") reachable = false;
   if (c.statut === "objectif_atteint" || c.statut === "cible_atteinte") reachable = true;
   const trajectoryColor = reachable ? "var(--ok)" : "var(--ko)";
-  const couleur = Number.isFinite(probability) ? trajectoryColor : "var(--mut)";
-  const etat = !Number.isFinite(probability) ? "à évaluer" : reachable ? "atteignable" : "non atteignable";
 
   const vals = h.map(x => Number(x[1])).concat([c.entree, target], trajectory.map(x => x[1]));
   const mn = Math.min(...vals), mx = Math.max(...vals);
@@ -172,12 +172,18 @@ function graphique(a, c) {
   let points = h.map((x, i) => X(i).toFixed(1) + "," + Y(Number(x[1]))).join(" ");
   const targetPoints = trajectory.map(([i, value]) => X(i).toFixed(1) + "," + Y(value)).join(" ");
   const hl = (v, col) => `<line x1="${P}" x2="${W - P}" y1="${Y(v)}" y2="${Y(v)}" stroke="${col}" stroke-dasharray="4 3"/>`;
+  const trajectoireSvg = evaluee
+    ? `<polyline points="${targetPoints}" fill="none" stroke="${trajectoryColor}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>`
+    : "";
+  const legende = evaluee
+    ? `cours réel · <span style="color:${trajectoryColor};font-weight:600">trajectoire ${reachable ? "atteignable" : "non atteignable"}</span>`
+    : "cours réel · trajectoire non calculée";
   return `<svg class="gr" viewBox="0 0 ${W} ${H}" role="img" aria-label="Cours réel et trajectoire calculée vers l'objectif">
     ${hl(target, "var(--mut)")}${hl(c.entree, "var(--mut)")}
-    <polyline points="${targetPoints}" fill="none" stroke="${couleur}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+    ${trajectoireSvg}
     <polyline points="${points}" fill="none" stroke="var(--txt)" stroke-width="1.6"/>
   </svg>
-  <div class="ligne"><span>${fd(h[0][0])}</span><span>cours réel · <span style="color:${couleur};font-weight:600">trajectoire ${etat}</span></span><span>${fd(h[n - 1][0])}</span></div>`;
+  <div class="ligne"><span>${fd(h[0][0])}</span><span>${legende}</span><span>${fd(h[n - 1][0])}</span></div>`;
 }
 
 function detail(a, c) {

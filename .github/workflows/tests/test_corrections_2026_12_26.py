@@ -57,12 +57,15 @@ def test_corrupted_local_suivi_is_backed_up_before_rewrite(tmp_path, monkeypatch
     assert [a["ticker"] for a in saved["alertes"]] == ["NEW.PA"]
 
 
-# --- site : p_win null neutre, actions lues, pas de onclick inline ------─
+# --- site : p_win null sans trajectoire, actions lues, pas de onclick inline ─
 
 def test_dashboard_handles_null_p_win_and_reads_actions():
     source = (ROOT / "index.html").read_text(encoding="utf-8")
     assert "a.p_win === null" in source
-    assert 'couleur = Number.isFinite(probability) ? trajectoryColor : "var(--mut)"' in source
+    assert "const evaluee = Number.isFinite(probability);" in source
+    assert "if (evaluee) {" in source
+    assert "const trajectoireSvg = evaluee" in source
+    assert 'trajectoire non calculée' in source
     assert "chargerActions" in source and "fusionnerActions" in source
     assert "onclick=" not in source
     assert "&#39;" in source
