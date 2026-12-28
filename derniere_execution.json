@@ -1,37 +1,37 @@
 {
-  "run_at": "2026-12-28T06:06:47.277178+01:00",
-  "heure_paris": "2026-12-28T06:06:47.277187+01:00",
-  "duration_s": 21.96,
-  "n_candidates": 1461,
-  "n_histories": 1461,
-  "historiques_recus": 1461,
+  "run_at": "2026-12-28T09:06:25.576926+01:00",
+  "heure_paris": "2026-12-28T09:06:25.576934+01:00",
+  "duration_s": 14.11,
+  "n_candidates": 1443,
+  "n_histories": 1443,
+  "historiques_recus": 1443,
   "n_scored": 0,
   "n_alerts": 0,
   "n_incomplete_processed": 159,
   "stats": {
-    "below_probability_or_lower_bound": 1151,
-    "below_technical_score": 296,
+    "below_technical_score": 294,
     "passed_probability": 14,
     "below_min_net_gain": 14,
-    "net_gain_feasible": 235
+    "below_probability_or_lower_bound": 1135,
+    "net_gain_feasible": 231
   },
   "audit": {
     "funnel": {
       "history_stale": 0,
       "no_indicators": 0,
-      "below_technical_score": 296,
+      "below_technical_score": 294,
       "no_bootstrap": 0,
-      "below_probability_or_lower_bound": 1151,
+      "below_probability_or_lower_bound": 1135,
       "passed_probability": 14,
       "below_min_net_gain": 14,
       "spam_filtered": 0
     },
-    "analysed_with_indicators": 1461,
+    "analysed_with_indicators": 1443,
     "potential_net_gain_eur": {
       "min": 4.53,
-      "median": 12.84,
+      "median": 12.77,
       "max": 147.47,
-      "at_least_min_net_gain": 235,
+      "at_least_min_net_gain": 231,
       "min_net_gain_pct_required": 10.0
     }
   },
@@ -47,18 +47,6 @@
       "net_gain": null,
       "min_net_gain_pct": 10.0,
       "proximity": 0.998,
-      "reason": "probability",
-      "weak_history": false
-    },
-    {
-      "ticker": "HF6.F",
-      "score": 70,
-      "p_win": 0.5658,
-      "p_min": 0.57,
-      "p_low": 0.5542,
-      "net_gain": null,
-      "min_net_gain_pct": 10.0,
-      "proximity": 0.993,
       "reason": "probability",
       "weak_history": false
     },
@@ -157,6 +145,18 @@
       "proximity": 0.97,
       "reason": "probability",
       "weak_history": true
+    },
+    {
+      "ticker": "TW10.DE",
+      "score": 60,
+      "p_win": 0.5712,
+      "p_min": 0.59,
+      "p_low": 0.5597,
+      "net_gain": null,
+      "min_net_gain_pct": 10.0,
+      "proximity": 0.968,
+      "reason": "probability",
+      "weak_history": false
     }
   ],
   "config": {
