@@ -1,37 +1,37 @@
 {
-  "run_at": "2026-12-25T21:06:22.351367+01:00",
-  "heure_paris": "2026-12-25T21:06:22.351374+01:00",
-  "duration_s": 20.62,
-  "n_candidates": 1564,
-  "n_histories": 1564,
-  "historiques_recus": 1564,
+  "run_at": "2026-12-28T01:06:18.564903+01:00",
+  "heure_paris": "2026-12-28T01:06:18.564910+01:00",
+  "duration_s": 14.84,
+  "n_candidates": 1468,
+  "n_histories": 1468,
+  "historiques_recus": 1468,
   "n_scored": 0,
   "n_alerts": 0,
-  "n_incomplete_processed": 144,
+  "n_incomplete_processed": 161,
   "stats": {
-    "below_probability_or_lower_bound": 1235,
-    "below_technical_score": 315,
+    "below_probability_or_lower_bound": 1157,
+    "below_technical_score": 297,
     "passed_probability": 14,
     "below_min_net_gain": 14,
-    "net_gain_feasible": 248
+    "net_gain_feasible": 235
   },
   "audit": {
     "funnel": {
       "history_stale": 0,
       "no_indicators": 0,
-      "below_technical_score": 315,
+      "below_technical_score": 297,
       "no_bootstrap": 0,
-      "below_probability_or_lower_bound": 1235,
+      "below_probability_or_lower_bound": 1157,
       "passed_probability": 14,
       "below_min_net_gain": 14,
       "spam_filtered": 0
     },
-    "analysed_with_indicators": 1564,
+    "analysed_with_indicators": 1468,
     "potential_net_gain_eur": {
       "min": 4.53,
-      "median": 13.04,
+      "median": 12.83,
       "max": 147.47,
-      "at_least_min_net_gain": 248,
+      "at_least_min_net_gain": 235,
       "min_net_gain_pct_required": 10.0
     }
   },
@@ -147,16 +147,16 @@
       "weak_history": false
     },
     {
-      "ticker": "ORNAV.HE",
-      "score": 45,
-      "p_win": 0.5802,
-      "p_min": 0.6,
-      "p_low": 0.5687,
+      "ticker": "0DXU.L",
+      "score": 70,
+      "p_win": 0.5546,
+      "p_min": 0.5715,
+      "p_low": 0.543,
       "net_gain": null,
       "min_net_gain_pct": 10.0,
-      "proximity": 0.967,
+      "proximity": 0.97,
       "reason": "probability",
-      "weak_history": false
+      "weak_history": true
     }
   ],
   "config": {
