@@ -1,37 +1,37 @@
 {
-  "run_at": "2026-12-28T09:06:25.576926+01:00",
-  "heure_paris": "2026-12-28T09:06:25.576934+01:00",
-  "duration_s": 14.11,
-  "n_candidates": 1443,
-  "n_histories": 1443,
-  "historiques_recus": 1443,
+  "run_at": "2026-12-28T12:06:05.891345+01:00",
+  "heure_paris": "2026-12-28T12:06:05.891353+01:00",
+  "duration_s": 20.04,
+  "n_candidates": 1406,
+  "n_histories": 1406,
+  "historiques_recus": 1406,
   "n_scored": 0,
   "n_alerts": 0,
-  "n_incomplete_processed": 159,
+  "n_incomplete_processed": 156,
   "stats": {
-    "below_technical_score": 294,
+    "below_technical_score": 287,
     "passed_probability": 14,
     "below_min_net_gain": 14,
-    "below_probability_or_lower_bound": 1135,
-    "net_gain_feasible": 231
+    "below_probability_or_lower_bound": 1105,
+    "net_gain_feasible": 220
   },
   "audit": {
     "funnel": {
       "history_stale": 0,
       "no_indicators": 0,
-      "below_technical_score": 294,
+      "below_technical_score": 287,
       "no_bootstrap": 0,
-      "below_probability_or_lower_bound": 1135,
+      "below_probability_or_lower_bound": 1105,
       "passed_probability": 14,
       "below_min_net_gain": 14,
       "spam_filtered": 0
     },
-    "analysed_with_indicators": 1443,
+    "analysed_with_indicators": 1406,
     "potential_net_gain_eur": {
-      "min": 4.53,
-      "median": 12.77,
+      "min": 0.0,
+      "median": 12.69,
       "max": 147.47,
-      "at_least_min_net_gain": 231,
+      "at_least_min_net_gain": 220,
       "min_net_gain_pct_required": 10.0
     }
   },
