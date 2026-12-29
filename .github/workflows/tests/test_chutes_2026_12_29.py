@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
-"""Tests du 2026-12-29 : détection des chutes de prix (exemple Stellantis 27/10 -> 17/11/2026)."""
+"""Tests du 2026-12-29 : détection des chutes de prix (≥ 50 % sur 30 séances max)
+et chance de remontée à 60 % sur 1 an (exemple Stellantis 27/10 -> 17/11/2026)."""
 import sys
 from pathlib import Path
 
@@ -18,6 +19,10 @@ PARIS_DATES = ["2026-10-27", "2026-10-28", "2026-10-29", "2026-10-30", "2026-11-
                "2026-11-10", "2026-11-11", "2026-11-12", "2026-11-13", "2026-11-16",
                "2026-11-17"]
 
+# Cours réels de GIL.DE (DMG MORI) : chute de 47,7 € à 22,6 € en décembre 2026.
+GIL_CLOSES = ([47.0] * 40 + [47.5, 47.4, 47.5, 47.7, 47.3, 47.1, 46.7, 43.5, 37.6, 29.8,
+              25.8, 25.9, 24.1, 24.6, 22.5, 22.0, 23.2, 21.7, 22.3, 22.5, 22.6])
+
 
 def frame(closes, dates=None):
     closes = np.asarray(closes, dtype=float)
@@ -34,30 +39,57 @@ def frame(closes, dates=None):
     }, index=index)
 
 
-def history_with_tail(closes, tail_dates, base=200):
+def history_with_tail(closes, tail_dates, base=200, level=4.1):
     rng = np.random.default_rng(7)
-    head = 5.0 * np.exp(np.cumsum(rng.normal(0.0, 0.004, base)))
+    head = level + rng.normal(0.0, 0.01, base)
     dates = list(pd.bdate_range(end=pd.Timestamp(tail_dates[0]) - pd.Timedelta(days=1), periods=base).strftime("%Y-%m-%d")) + list(tail_dates)
     return frame(list(head) + list(closes), dates)
 
 
-def test_defaults_are_fifteen_sessions_and_ten_percent():
-    assert bp.CFG.drop_window_sessions == 15
-    assert bp.CFG.drop_min_pct == 10.0
+def walk(seed, n=400, drift=0.0, vol=0.02):
+    rng = np.random.default_rng(seed)
+    returns = rng.normal(drift, vol, n)
+    return 10.0 * np.exp(np.cumsum(returns))
 
 
-def test_stellantis_drop_between_27_october_and_17_november_is_detected():
+def test_defaults_are_fifty_percent_thirty_sessions_and_one_year():
+    assert bp.CFG.drop_window_sessions == 30
+    assert bp.CFG.drop_min_pct == 50.0
+    assert bp.CFG.drop_horizon_sessions == 252
+    assert bp.CFG.drop_win_probability == 0.60
+
+
+def test_stellantis_drop_is_detected_only_with_an_explicit_lower_threshold():
     h = history_with_tail(PARIS_CLOSES, PARIS_DATES)
-    drop = bp.detect_drop(h)
+    assert bp.detect_drop(h) is None  # −22,5 % : sous le seuil par défaut de 50 %
+    drop = bp.detect_drop(h, min_pct=20.0)
     assert drop is not None
-    assert drop["window_sessions"] == 15
-    assert drop["start_date"] == "2026-10-27"
+    assert drop["start_date"] == "2026-10-28"
     assert drop["end_date"] == "2026-11-17"
-    assert round(drop["start_price"], 3) == 3.713
+    assert round(drop["start_price"], 3) == 4.284
     assert round(drop["end_price"], 3) == 3.320
-    assert -11.0 < drop["change_pct"] < -10.0
+    assert -23.0 < drop["change_pct"] < -22.0
     assert round(drop["high_price"], 3) == 4.284
-    assert round(drop["from_high_pct"], 1) == -22.5
+    assert drop["window_sessions"] == 14
+
+
+def test_crash_of_more_than_fifty_percent_in_fewer_than_thirty_sessions_is_detected():
+    drop = bp.detect_drop(frame(GIL_CLOSES))
+    assert drop is not None
+    assert round(drop["start_price"], 1) == 47.7
+    assert round(drop["end_price"], 1) == 22.6
+    assert round(drop["change_pct"], 1) == -52.6
+    assert 2 <= drop["window_sessions"] <= 30
+
+
+def test_slow_drop_beyond_thirty_sessions_is_not_detected():
+    down = list(np.linspace(100.0, 45.0, 41))  # −55 % en 40 séances
+    h = frame(down)
+    assert bp.detect_drop(h) is None
+    drop = bp.detect_drop(h, window=40)
+    assert drop is not None
+    assert drop["window_sessions"] == 40
+    assert round(drop["change_pct"], 1) == -55.0
 
 
 def test_rising_or_small_drop_is_not_detected():
@@ -79,20 +111,59 @@ def test_threshold_and_window_are_configurable():
     assert bp.detect_drop(h, window=10, min_pct=11.0) is None
 
 
+def test_chute_probability_calibrates_target_to_sixty_percent_over_one_year():
+    h = frame(walk(seed=11, drift=-0.002, vol=0.02))
+    res = bp.chute_probability(h, stop_pct=10.0)
+    assert res is not None
+    assert res["horizon"] == 252
+    assert res["target_prob"] == 0.60
+    assert abs(res["p_win"] - 0.60) < 0.01
+    assert res["target_pct"] > bp.CFG.target_min_pct
+    assert res["target_pct"] < 100.0
+
+
+def test_higher_probability_target_means_lower_target_price():
+    h = frame(walk(seed=11, drift=0.0, vol=0.02))
+    r50 = bp.chute_probability(h, stop_pct=12.0, target_prob=0.50)
+    r60 = bp.chute_probability(h, stop_pct=12.0, target_prob=0.60)
+    r70 = bp.chute_probability(h, stop_pct=12.0, target_prob=0.70)
+    assert r50["target_pct"] > r60["target_pct"] > r70["target_pct"]
+    assert abs(r60["p_win"] - 0.60) < 0.01
+
+
+def test_chute_probability_does_not_extend_the_past_trend():
+    rng = np.random.default_rng(5)
+    noise = rng.normal(0.0, 0.015, 400)
+    up = frame(10 * np.exp(np.cumsum(noise + 0.003)))
+    down = frame(10 * np.exp(np.cumsum(noise - 0.003)))
+    r_up = bp.chute_probability(up, stop_pct=12.0)
+    r_down = bp.chute_probability(down, stop_pct=12.0)
+    assert abs(r_up["target_pct"] - r_down["target_pct"]) < 1e-6
+    assert abs(r_up["p_win"] - r_down["p_win"]) < 1e-9
+
+
+def test_chute_probability_below_sixty_percent_when_stop_is_too_close():
+    h = frame(walk(seed=11, drift=0.0, vol=0.02))
+    res = bp.chute_probability(h, stop_pct=0.8)
+    assert res is not None
+    assert res["target_pct"] == max(0.1, bp.CFG.target_min_pct)
+    assert res["p_win"] < 0.60
+
+
 def test_drop_alert_message_contains_dates_and_figures():
     h = history_with_tail(PARIS_CLOSES, PARIS_DATES)
-    drop = bp.detect_drop(h)
+    drop = bp.detect_drop(h, min_pct=20.0)
     alert = dict(drop, ticker="STLAP.PA", name="Stellantis N.V.", isin="NL00150001Q9",
                  price=3.32, atr_pct=3.0, rsi=28.0, target_pct=9.0, stop_pct=6.0,
-                 exit_price=3.62, max_entry=3.35, p_win=0.55, p_low=0.53,
+                 exit_price=3.62, max_entry=3.35, p_win=0.60, p_low=0.587,
                  summary="Stellantis est un constructeur automobile.", weak_history=False,
                  history_sessions=260, last_date="2026-11-17")
     text = bp.format_drop_alerts([alert])
     assert "Chute : Stellantis N.V." in text
-    assert "2026-10-27" in text and "2026-11-17" in text
-    assert "-10.6%" in text
+    assert "2026-10-28" in text and "2026-11-17" in text
+    assert "-22.5%" in text
     assert "Plus haut de la fenêtre : 4.28" in text
-    assert "55.0%" in text
+    assert "Chance d'atteindre la cible sur 1 an (252 séances, indicatif) : 60.0%" in text
     without_isin = dict(alert, isin="")
     assert "Information manquante : ISIN" in bp.format_drop_alerts([without_isin])
 
@@ -100,9 +171,12 @@ def test_drop_alert_message_contains_dates_and_figures():
 def test_run_scan_alerts_drops_and_registers_followup():
     source = (ROOT / "agents_bourse.py").read_text(encoding="utf-8")
     assert "drop = detect_drop(h)" in source
+    assert "drop_boot = chute_probability(h, drop_stop_pct" in source
+    assert 'count("drop_below_probability")' in source
     assert "top_drops = drop_alerts[:1]" in source
     assert 'send_telegram(drop_text, subject=None)' in source
     assert '"strategie": "chute"' in source
+    assert '"horizon": CFG.drop_horizon_sessions' in source
     assert '"chutes": {' in source
     assert 'write_telemetry(attempted_total, histories_total, len(scored), alert_count, top_alerts' in source
 

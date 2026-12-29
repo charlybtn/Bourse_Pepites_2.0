@@ -626,8 +626,10 @@ class Config:
     tax_rate: float = env_float("TAUX_PRELEVEMENTS", 0.186, 0)
     min_net_gain_pct: float = env_float("MIN_NET_GAIN_PCT", 10.0, 0)
     min_win_probability: float = env_float("MIN_WIN_PROBABILITY", 0.60, 0)
-    drop_window_sessions: int = env_int("CHUTE_FENETRE_SEANCES", 15, 2)
-    drop_min_pct: float = env_float("CHUTE_MIN_PCT", 10.0, 0)
+    drop_window_sessions: int = env_int("CHUTE_FENETRE_SEANCES", 30, 2)
+    drop_min_pct: float = env_float("CHUTE_MIN_PCT", 50.0, 0)
+    drop_horizon_sessions: int = env_int("CHUTE_HORIZON_SEANCES", 252, 20)
+    drop_win_probability: float = env_float("CHUTE_PROBABILITE_CIBLE", 0.60, 0.01)
 
 CFG = Config()
 if CFG.price_min >= CFG.price_max:
@@ -1112,10 +1114,11 @@ def indicators(h):
     return {"price": price, "rsi": float(rsi.iloc[last]), "atr": atr_value, "atr_pct": atr_value / price * 100, "volume_ratio": float(vol_ratio.iloc[last]) if pd.notna(vol_ratio.iloc[last]) else 0.0, "daily_value": float(avg_value.iloc[last]) if pd.notna(avg_value.iloc[last]) else 0.0, "pullback_pct": float((price / close.rolling(20).max().iloc[last] - 1) * 100), "return_5d_pct": float((price / close.iloc[-6] - 1) * 100), "return_20d_pct": float((price / close.iloc[-21] - 1) * 100), "trend": bool(price > float(close.rolling(200).mean().iloc[last])), "macd_rising": bool(hist.iloc[-1] > hist.iloc[-2] > hist.iloc[-3]), "breakout": bool(price > float(resistance.iloc[last])) if pd.notna(resistance.iloc[last]) else False, "last_date": str(h.index[-1].date()), "history_sessions": int(len(h)), "weak_history": bool(len(h) < HISTORY_FULL_SESSIONS)}
 
 def detect_drop(h, window=None, min_pct=None):
-    """Détecte une chute de prix récente (clôture du début de fenêtre -> dernière clôture).
+    """Détecte une chute de prix récente : dernière clôture contre le plus haut close
+    des `window` séances précédentes (au plus 30 séances par défaut).
 
     Retourne un dict (dates, prix, baisse en %, plus haut de la fenêtre) si la baisse
-    atteint au moins min_pct sur window séances, sinon None.
+    atteint au moins min_pct depuis ce plus haut, sinon None.
     """
     window = CFG.drop_window_sessions if window is None else int(window)
     min_pct = CFG.drop_min_pct if min_pct is None else float(min_pct)
@@ -1123,19 +1126,24 @@ def detect_drop(h, window=None, min_pct=None):
     if h.empty or len(h) < window + 1:
         return None
     close = h["Close"]
-    start_price = float(close.iloc[-(window + 1)])
     end_price = float(close.iloc[-1])
-    if not all(map(math.isfinite, [start_price, end_price])) or start_price <= 0:
+    if not math.isfinite(end_price) or end_price <= 0:
         return None
-    change_pct = (end_price / start_price - 1) * 100
+    previous = close.iloc[-(window + 1):-1]
+    high_price = float(previous.max())
+    if not math.isfinite(high_price) or high_price <= 0:
+        return None
+    change_pct = (end_price / high_price - 1) * 100
     if change_pct > -abs(min_pct) + 1e-9:
         return None
-    window_closes = close.iloc[-(window + 1):]
-    high_price = float(window_closes.max())
+    start_pos = int(np.asarray(previous, dtype=float).argmax())
+    start_index = len(close) - (window + 1) + start_pos
+    start_price = float(close.iloc[start_index])
+    window_closes = close.iloc[start_index:]
     low_price = float(window_closes.min())
     return {
-        "window_sessions": window,
-        "start_date": str(pd.Timestamp(h.index[-(window + 1)]).date()),
+        "window_sessions": int(len(close) - 1 - start_index),
+        "start_date": str(pd.Timestamp(h.index[start_index]).date()),
         "end_date": str(pd.Timestamp(h.index[-1]).date()),
         "start_price": start_price,
         "end_price": end_price,
@@ -1262,6 +1270,72 @@ def bootstrap_probability(h, target_pct, stop_pct, seed=SIM_SEED, news_score=0.0
     wins = int(np.count_nonzero(first_target < first_stop))
     trials = CFG.simulations
     return {"p_win": wins / trials, "p_low": wilson_lower(wins, trials), "trials": trials, "wins": wins}
+
+def chute_probability(h, stop_pct, target_prob=None, horizon=None, seed=SIM_SEED, news_score=0.0):
+    """Chance de remonter à la cible sur un an après une chute (cible calibrée).
+
+    Les rendements des 500 dernières séances sont recentrés (moyenne nulle) : la chute
+    passée n'est pas prolongée. La cible est la plus forte variation pour laquelle la
+    part des simulations qui l'atteignent avant le stop en `horizon` séances (252 par
+    défaut) reste au moins `target_prob` (0,60 par défaut). Si le stop est trop proche,
+    la cible minimale (CIBLE_MIN_PCT) est retournée avec une probabilité plus basse.
+    """
+    target_prob = CFG.drop_win_probability if target_prob is None else float(target_prob)
+    target_prob = min(0.99, max(0.01, target_prob))
+    horizon = CFG.drop_horizon_sessions if horizon is None else int(horizon)
+    h = clean_history(h).tail(CFG.history_days + 1)
+    if len(h) < 150 or stop_pct <= 0 or horizon < 2:
+        return None
+    returns = np.log(h.Close / h.Close.shift(1)).dropna().to_numpy(dtype=float)
+    if len(returns) < 150:
+        return None
+    returns = returns - returns.mean()
+    news_daily_drift = max(-0.0008, min(0.0008, float(news_score) * 0.0008))
+    if news_daily_drift:
+        returns = returns + news_daily_drift
+    rng = np.random.default_rng(seed)
+    bs = CFG.block_size
+    n = len(returns)
+    n_blocks = math.ceil(horizon / bs)
+    starts = rng.integers(0, max(1, n - bs + 1), size=(CFG.simulations, n_blocks))
+    sampled = returns[starts[:, :, None] + np.arange(bs)[None, None, :]]
+    paths = sampled.reshape(CFG.simulations, -1)[:, :horizon]
+    cumulative = np.cumsum(paths, axis=1)
+    stop_level = math.log1p(-min(stop_pct, 99.9) / 100)
+    hit_stop = cumulative <= stop_level
+    first_stop = np.where(hit_stop.any(axis=1), hit_stop.argmax(axis=1), horizon + 1)
+    trials = CFG.simulations
+
+    def proba(target_pct):
+        hit_target = cumulative >= math.log1p(max(0.0, target_pct) / 100)
+        first_target = np.where(hit_target.any(axis=1), hit_target.argmax(axis=1), horizon + 1)
+        wins = int(np.count_nonzero(first_target < first_stop))
+        return wins / trials, wins
+
+    def result(target_pct, p_win, wins):
+        return {"target_pct": float(target_pct), "p_win": float(p_win), "p_low": wilson_lower(wins, trials),
+                "trials": trials, "wins": wins, "horizon": horizon, "target_prob": target_prob}
+
+    low = max(0.1, CFG.target_min_pct)
+    high = 100.0
+    p_low, wins_low = proba(low)
+    if p_low < target_prob:
+        return result(low, p_low, wins_low)
+    p_high, wins_high = proba(high)
+    if p_high >= target_prob:
+        return result(high, p_high, wins_high)
+    best = (low, p_low, wins_low)
+    lo, hi = low, high
+    for _ in range(40):
+        mid = (lo + hi) / 2
+        p_mid, wins_mid = proba(mid)
+        if p_mid >= target_prob:
+            lo, best = mid, (mid, p_mid, wins_mid)
+        else:
+            hi = mid
+        if hi - lo < 0.05:
+            break
+    return result(*best)
 
 def _list_band_eod(low, high):
     """Deuxième requête sur la bande, sans le filtre intradayprice : filtre sur eodprice puis tri local.
@@ -2526,7 +2600,7 @@ def format_drop_alerts(alerts):
             stop_price = a['price'] * (1 - a['stop_pct'] / 100)
             lines.append(f"Prix d'entrée : {a['price']:.2f} € | Prix max d'entrée : {a['max_entry']:.2f} € | Sortie à : {a['exit_price']:.2f} € | Stop : {stop_price:.2f} € (-{a['stop_pct']:.1f}%)")
         if a.get('p_win') is not None:
-            lines.append(f"Chance d'atteindre la cible (indicatif) : {a['p_win'] * 100:.1f}%")
+            lines.append(f"Chance d'atteindre la cible sur 1 an ({CFG.drop_horizon_sessions} séances, indicatif) : {a['p_win'] * 100:.1f}%")
         lines.append(f"RSI : {a.get('rsi', 0):.0f}")
         desc = get_short_description(a.get('summary', ''))
         lines.append(f"Description : {desc}")
@@ -3042,7 +3116,9 @@ def run_scan(args):
                 drop_target_pct, drop_stop_pct = resolve_targets(ind)
                 drop_news_items = OFFLINE_METADATA.get(ticker, {}).get("news", []) if OFFLINE_DATA_DIR is not None else []
                 drop_news = news_sentiment(drop_news_items)
-                drop_boot = bootstrap_probability(h, drop_target_pct, drop_stop_pct, seed=SIM_SEED, news_score=drop_news["score"])
+                drop_boot = chute_probability(h, drop_stop_pct, seed=SIM_SEED, news_score=drop_news["score"])
+                if drop_boot:
+                    drop_target_pct = drop_boot["target_pct"]
                 drop_candidates.append({
                     "ticker": ticker,
                     "price": ind["price"],
@@ -3220,6 +3296,9 @@ def run_scan(args):
                 continue
             if any(c["ticker"] == a["ticker"] for a in top_alerts):
                 continue
+            if c.get("p_win") is None or c["p_win"] < CFG.drop_win_probability - 1e-9:
+                count("drop_below_probability")
+                continue
             drop_alerts.append(c)
     top_drops = drop_alerts[:1]
     for d in top_drops:
@@ -3245,8 +3324,8 @@ def run_scan(args):
                             "isin": d["isin"] or "Inconnu", "date_alerte": drop_sent_at,
                             "prix_actuel": d["price"], "prix_cible": d["exit_price"],
                             "prix_stop": d["price"] * (1 - d["stop_pct"] / 100),
-                            "prix_achat_max": d["max_entry"], "horizon": CFG.horizon,
-                            "strategie": "chute", "duree_estimee_seances": 15,
+                            "prix_achat_max": d["max_entry"], "horizon": CFG.drop_horizon_sessions,
+                            "strategie": "chute", "duree_estimee_seances": CFG.drop_horizon_sessions,
                             "p_win": d["p_win"], "p_low": d["p_low"],
                         })
                 except Exception as exc:
@@ -3287,7 +3366,7 @@ def run_scan(args):
         })
     alert_count = len(top_alerts) + len(top_drops)
     audit = {
-        "funnel": {key: int(STATS.get(key, 0)) for key in ("history_stale", "no_indicators", "below_technical_score", "no_bootstrap", "below_probability_or_lower_bound", "passed_probability", "below_min_net_gain", "spam_filtered", "drop_detected", "drop_spam_filtered")},
+        "funnel": {key: int(STATS.get(key, 0)) for key in ("history_stale", "no_indicators", "below_technical_score", "no_bootstrap", "below_probability_or_lower_bound", "passed_probability", "below_min_net_gain", "spam_filtered", "drop_detected", "drop_spam_filtered", "drop_below_probability")},
         "analysed_with_indicators": len(gains_sorted),
         "potential_net_gain_eur": {
             "min": round(gains_sorted[0], 2) if gains_sorted else None,
@@ -3299,7 +3378,10 @@ def run_scan(args):
         "chutes": {
             "fenetre_seances": CFG.drop_window_sessions,
             "baisse_min_pct": CFG.drop_min_pct,
+            "horizon_seances": CFG.drop_horizon_sessions,
+            "probabilite_cible": CFG.drop_win_probability,
             "detectees": int(STATS.get("drop_detected", 0)),
+            "sous_probabilite": int(STATS.get("drop_below_probability", 0)),
             "envoyees": len(top_drops),
             "top": drops_public,
         },

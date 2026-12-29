@@ -147,14 +147,15 @@ Le job `reset-universe` vide `trash_memory`, `universe_membership`, `isin_lookup
 
 ## Détection des chutes de prix (2026-12-29)
 
-Le scanner détecte aussi les titres qui ont fortement baissé sur une fenêtre récente, par exemple Stellantis entre le 27 octobre et le 17 novembre 2026 (clôture 3,713 € → 3,32 €, soit −10,6 % en 15 séances, et −22,5 % depuis le plus haut de la fenêtre à 4,284 €).
+Le scanner détecte aussi les titres qui ont fortement baissé sur une fenêtre récente. Exemple : Stellantis entre le 27 octobre et le 17 novembre 2026 (clôture 3,713 € → 3,32 €, soit −10,6 % en 15 séances, et −22,5 % depuis le plus haut de la fenêtre à 4,284 €), ou GIL.DE (DMG MORI) : 47,7 € → 22,6 €, soit −52,6 % en 19 séances.
 
-- Règle : baisse de clôture à clôture d'au moins **10 %** (`CHUTE_MIN_PCT`) sur les **15 dernières séances** (`CHUTE_FENETRE_SEANCES`).
-- Cette détection est indépendante du score technique et de la probabilité de réussite : un titre en baisse est refusé par le funnel « pépite » (cours sous la MM200, RSI bas).
-- Une seule alerte de chute par run (la plus forte baisse non déjà suivie). L'alerte Telegram « Chute : … » donne les dates, les deux cours, la baisse en %, le plus haut de la fenêtre et le recul depuis ce plus haut, puis le prix d'entrée, la cible, le stop et la chance d'atteindre la cible (indicatif).
-- L'alerte est enregistrée dans `suivi.json` avec la stratégie `chute` : elle apparaît sur le tableau de bord et entre dans le dossier d'exclusion comme les autres alertes (pas de répétition tant qu'elle est ouverte).
-- `derniere_execution.json` contient `audit.chutes` : fenêtre, seuil, nombre de chutes détectées et les 10 plus fortes baisses du run ; le tableau de bord les affiche sous « Chutes détectées (dernier scan) ».
-- Réglages : `CHUTE_FENETRE_SEANCES` (défaut 15) et `CHUTE_MIN_PCT` (défaut 10.0).
+- Règle : baisse d'au moins **50 %** (`CHUTE_MIN_PCT`) de la dernière clôture depuis le plus haut close des **30 séances précédentes au maximum** (`CHUTE_FENETRE_SEANCES`).
+- Cette détection est indépendante du score technique : un titre en baisse est refusé par le funnel « pépite » (cours sous la MM200, RSI bas).
+- Chance de remontée : `chute_probability` simule 5000 trajectoires sur **1 an** (`CHUTE_HORIZON_SEANCES`, défaut 252) avec les rendements récents recentrés (la chute passée n'est pas prolongée). La cible affichée est la plus forte hausse qui a **60 %** (`CHUTE_PROBABILITE_CIBLE`) de chances d'être atteinte avant le stop sur 1 an. Si même la cible minimale (5 %) donne moins de 60 %, le titre n'est pas alerté.
+- Une seule alerte de chute par run (la plus forte baisse non déjà suivie). L'alerte Telegram « Chute : … » donne les dates, les deux cours, la baisse en %, le plus haut de la fenêtre, puis le prix d'entrée, la cible, le stop et la chance d'atteindre la cible sur 1 an.
+- L'alerte est enregistrée dans `suivi.json` avec la stratégie `chute` et un horizon de 252 séances : elle apparaît sur le tableau de bord et entre dans le dossier d'exclusion comme les autres alertes (pas de répétition tant qu'elle est ouverte).
+- `derniere_execution.json` contient `audit.chutes` : fenêtre, seuil, horizon, probabilité cible, nombre de chutes détectées, nombre écartées pour probabilité et les 10 plus fortes baisses du run ; le tableau de bord les affiche sous « Chutes détectées (dernier scan) ».
+- Réglages : `CHUTE_FENETRE_SEANCES` (défaut 30), `CHUTE_MIN_PCT` (défaut 50.0), `CHUTE_HORIZON_SEANCES` (défaut 252), `CHUTE_PROBABILITE_CIBLE` (défaut 0.60).
 
 ## Cible de gain
 
