@@ -1,21 +1,21 @@
 {
-  "updated_at": "2026-12-29T09:06:31.699050+01:00",
+  "updated_at": "2026-12-29T12:09:06.428710+01:00",
   "source": "actions_choisies.json",
   "actions": [
     {
       "ticker": "STMPA.PA",
       "nom": "STMPA.PA",
-      "date": "2026-12-24",
-      "cours": 42.475,
-      "seances": 509,
-      "var_1j_pct": 1.32,
-      "var_5j_pct": -0.86,
-      "var_20j_pct": 19.03,
-      "var_60j_pct": -9.89,
-      "mm20": 39.688,
-      "mm50": 40.047,
-      "rsi14": 57.4,
-      "jour": "hausse",
+      "date": "2026-12-28",
+      "cours": 41.98,
+      "seances": 510,
+      "var_1j_pct": -1.17,
+      "var_5j_pct": -3.27,
+      "var_20j_pct": 13.27,
+      "var_60j_pct": -16.41,
+      "mm20": 39.934,
+      "mm50": 40.065,
+      "rsi14": 55.6,
+      "jour": "baisse",
       "semaine": "baisse",
       "mois": "hausse",
       "tendance": "hausse"
@@ -25,8 +25,8 @@
     "total": 1,
     "indisponibles": 0,
     "jour": {
-      "hausse": 1,
-      "baisse": 0,
+      "hausse": 0,
+      "baisse": 1,
       "stable": 0
     },
     "semaine": {
@@ -44,8 +44,8 @@
       "baisse": 0,
       "neutre": 0
     },
-    "variation_moyenne_jour_pct": 1.32,
-    "variation_moyenne_semaine_pct": -0.86,
-    "variation_moyenne_mois_pct": 19.03
+    "variation_moyenne_jour_pct": -1.17,
+    "variation_moyenne_semaine_pct": -3.27,
+    "variation_moyenne_mois_pct": 13.27
   }
 }
