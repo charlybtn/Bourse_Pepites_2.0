@@ -138,8 +138,8 @@ class FakeYfTicker:
         self.isin = isin
 
 
-def patch_sources(monkeypatch, yahoo="-", aandelen=(None, "unknown"), twelve_result=(None, "unknown")):
-    calls = {"yahoo": 0, "aandelen": 0, "twelve": 0}
+def patch_sources(monkeypatch, yahoo="-", aandelen=(None, "unknown"), euronext=(None, "unknown"), twelve_result=(None, "unknown")):
+    calls = {"yahoo": 0, "aandelen": 0, "euronext": 0, "twelve": 0}
 
     def fake_ticker(symbol):
         calls["yahoo"] += 1
@@ -149,12 +149,17 @@ def patch_sources(monkeypatch, yahoo="-", aandelen=(None, "unknown"), twelve_res
         calls["aandelen"] += 1
         return aandelen
 
+    def fake_euronext(ticker):
+        calls["euronext"] += 1
+        return euronext
+
     def fake_twelve(ticker, name=""):
         calls["twelve"] += 1
         return twelve_result
 
     monkeypatch.setattr(bp.yf, "Ticker", fake_ticker)
     monkeypatch.setattr(bp.extra_sources, "resolve_isin", fake_aandelen)
+    monkeypatch.setattr(bp.extra_sources, "resolve_isin_euronext", fake_euronext)
     monkeypatch.setattr(bp.extra_sources, "resolve_isin_twelvedata", fake_twelve)
     return calls
 
@@ -162,38 +167,46 @@ def patch_sources(monkeypatch, yahoo="-", aandelen=(None, "unknown"), twelve_res
 def test_isin_chain_prefers_yahoo_info_without_any_request(cache, monkeypatch):
     calls = patch_sources(monkeypatch)
     assert bp.resolve_isin_chain("AI.PA", info={"isin": VALID_ISIN}) == (VALID_ISIN, "yahoo_info")
-    assert calls == {"yahoo": 0, "aandelen": 0, "twelve": 0}
+    assert calls == {"yahoo": 0, "aandelen": 0, "euronext": 0, "twelve": 0}
 
 
 def test_isin_chain_uses_registry_before_any_source(cache, monkeypatch):
     calls = patch_sources(monkeypatch)
     bp._save_isin_many({"AI.PA": (VALID_ISIN, "yahoo_screener")})
     assert bp.resolve_isin_chain("AI.PA") == (VALID_ISIN, "yahoo_screener")
-    assert calls == {"yahoo": 0, "aandelen": 0, "twelve": 0}
+    assert calls == {"yahoo": 0, "aandelen": 0, "euronext": 0, "twelve": 0}
 
 
 def test_isin_chain_falls_back_in_order_and_stores_the_result(cache, monkeypatch):
     calls = patch_sources(monkeypatch, yahoo="-", aandelen=(None, "unknown"), twelve_result=(VALID_ISIN_2, "twelvedata_reference"))
     assert bp.resolve_isin_chain("AIR.PA", "Airbus") == (VALID_ISIN_2, "twelvedata_reference")
-    assert calls == {"yahoo": 1, "aandelen": 1, "twelve": 1}
+    assert calls == {"yahoo": 1, "aandelen": 1, "euronext": 1, "twelve": 1}
     assert bp.get_cached_isin("AIR.PA") == VALID_ISIN_2
     assert bp.get_cached_isin_source("AIR.PA") == "twelvedata_reference"
+
+
+def test_isin_chain_uses_the_official_euronext_list_before_twelve_data(cache, monkeypatch):
+    calls = patch_sources(monkeypatch, yahoo="-", aandelen=(None, "unknown"), euronext=(VALID_ISIN, "euronext"))
+    assert bp.resolve_isin_chain("AI.PA", "Air Liquide") == (VALID_ISIN, "euronext")
+    assert calls == {"yahoo": 1, "aandelen": 1, "euronext": 1, "twelve": 0}
+    assert bp.get_cached_isin("AI.PA") == VALID_ISIN
+    assert bp.get_cached_isin_source("AI.PA") == "euronext"
 
 
 def test_isin_chain_stops_at_the_first_source_that_answers(cache, monkeypatch):
     calls = patch_sources(monkeypatch, yahoo=VALID_ISIN)
     assert bp.resolve_isin_chain("AI.PA") == (VALID_ISIN, "yfinance")
-    assert calls == {"yahoo": 1, "aandelen": 0, "twelve": 0}
+    assert calls == {"yahoo": 1, "aandelen": 0, "euronext": 0, "twelve": 0}
 
 
 def test_isin_chain_rejects_invalid_isin_and_remembers_the_miss(cache, monkeypatch):
     calls = patch_sources(monkeypatch, yahoo="FR0000120074", aandelen=("XX0000000000", "aandelenpagina"))
     assert bp.resolve_isin_chain("ZZZ.PA") == ("", "introuvable")
-    assert calls == {"yahoo": 1, "aandelen": 1, "twelve": 1}
+    assert calls == {"yahoo": 1, "aandelen": 1, "euronext": 1, "twelve": 1}
     assert bp.get_cached_isin("ZZZ.PA") == ""
     # deuxième appel dans les 24 h : aucune nouvelle requête externe
     assert bp.resolve_isin_chain("ZZZ.PA") == ("", "introuvable")
-    assert calls == {"yahoo": 1, "aandelen": 1, "twelve": 1}
+    assert calls == {"yahoo": 1, "aandelen": 1, "euronext": 1, "twelve": 1}
 
 
 def test_isin_chain_survives_source_errors(cache, monkeypatch):
@@ -202,6 +215,7 @@ def test_isin_chain_survives_source_errors(cache, monkeypatch):
 
     monkeypatch.setattr(bp.yf, "Ticker", boom)
     monkeypatch.setattr(bp.extra_sources, "resolve_isin", boom)
+    monkeypatch.setattr(bp.extra_sources, "resolve_isin_euronext", boom)
     monkeypatch.setattr(bp.extra_sources, "resolve_isin_twelvedata", boom)
     assert bp.resolve_isin_chain("AIR.PA") == ("", "introuvable")
 

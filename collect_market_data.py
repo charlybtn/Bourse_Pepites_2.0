@@ -11,6 +11,27 @@ LOG = logging.getLogger("collect_market_data")
 YAHOO_CIRCUIT_OPEN = False
 NEWS_FETCH_FAILED = set()
 FUNDAMENTALS_PAUSED = False
+# Champs d'identité conservés dans metadata.json pour un titre déjà collecté :
+# ils servent au nom, à l'ISIN et à la description des alertes Telegram.
+FUNDAMENTAL_IDENTITY_KEYS = (
+    "longName", "shortName", "longBusinessSummary", "sector", "industry", "isin", "isin_source",
+    "external_profile_source", "external_profile_attribution", "external_profile_sources", "external_profile_url",
+)
+
+
+def _profile_text(profile):
+    """Texte lisible d'un profil Aandelenpagina (les descriptions peuvent être des dicts)."""
+    for key in ("business_description", "description_en", "description", "short_description"):
+        value = profile.get(key)
+        if isinstance(value, dict):
+            for sub in ("text", "en", "nl"):
+                text = value.get(sub)
+                if isinstance(text, str) and text.strip():
+                    return text.strip()
+            continue
+        if isinstance(value, str) and value.strip():
+            return value.strip()
+    return ""
 
 
 class _FundamentalsPaused(Exception):
@@ -130,6 +151,7 @@ def export_cumulative_cache(output, incomplete_symbols=None):
     exported_symbols = []
     weak_symbols = set()
     metadata = {}
+    stale_identity = {}
     try:
         cutoff = time.time() - bp.CACHE_TTL_HOURS * 3600
         membership = {str(symbol): (str(tier), str(reason or "")) for symbol, tier, reason in conn.execute("SELECT ticker, tier, reason FROM universe_membership").fetchall()}
@@ -201,12 +223,34 @@ def export_cumulative_cache(output, incomplete_symbols=None):
                 metadata.setdefault(symbol, {})["news"] = json.loads(payload)
             except (TypeError, ValueError, json.JSONDecodeError):
                 pass
+        # Fiches plus anciennes que le cache court : on garde l'identité (nom, ISIN,
+        # description, secteur) pour les titres exportés, sinon l'alerte affiche le ticker.
+        for symbol, payload in conn.execute("SELECT ticker, payload FROM fundamentals WHERE fetched_at < ?", (cutoff,)).fetchall():
+            try:
+                info = json.loads(payload)
+            except (TypeError, ValueError, json.JSONDecodeError):
+                continue
+            if not isinstance(info, dict):
+                continue
+            identity = {key: info[key] for key in FUNDAMENTAL_IDENTITY_KEYS if info.get(key)}
+            if identity:
+                stale_identity[symbol] = identity
     finally:
         conn.close()
     isin_missing_exported = 0
     for symbol in exported_symbols:
-        isin = str((fundamentals_by_symbol.get(symbol) or {}).get("isin") or "").strip().upper()
         entry = metadata.setdefault(symbol, {})
+        if symbol in stale_identity:
+            current = fundamentals_by_symbol.get(symbol)
+            if current is None:
+                fundamentals_by_symbol[symbol] = dict(stale_identity[symbol])
+            else:
+                for key, value in stale_identity[symbol].items():
+                    current.setdefault(key, value)
+            target = entry.setdefault("fundamentals", {})
+            for key, value in stale_identity[symbol].items():
+                target.setdefault(key, value)
+        isin = str((fundamentals_by_symbol.get(symbol) or {}).get("isin") or "").strip().upper()
         entry["weak_history"] = symbol in weak_symbols
         if re.fullmatch(r"[A-Z]{2}[A-Z0-9]{9}[0-9]", isin):
             entry.setdefault("fundamentals", {})["isin"] = isin
@@ -314,6 +358,7 @@ def main():
     bp.reset_history_failures()
     extra_sources.reset_twelvedata_state()
     extra_sources.reset_euronext_state()
+    extra_sources.reset_openfigi_state()
     bp.DRY_RUN = False
     bp.YAHOO_CIRCUIT_OPEN = bp.yahoo_circuit_is_open()
     bp.SCREENER_INCOMPLETE = False
@@ -432,18 +477,26 @@ def main():
                 if cached_isin:
                     fundamentals["isin"] = cached_isin
                     fundamentals["isin_source"] = bp.get_cached_isin_source(symbol)
-                    if not fundamentals.get("longBusinessSummary") or not fundamentals.get("sector"):
+                    needs_profile = (
+                        not fundamentals.get("longBusinessSummary")
+                        or not fundamentals.get("sector")
+                        or not (fundamentals.get("longName") or fundamentals.get("shortName"))
+                    )
+                    if needs_profile:
                         profile = extra_sources.fetch_aandelenpagina_profile(cached_isin)
                         if profile:
-                            summary = profile.get("business_description") or profile.get("description")
+                            summary = _profile_text(profile)
                             sector = profile.get("sector")
                             industry = profile.get("industry")
+                            profile_name = str(profile.get("name") or "").strip()
                             if summary and not fundamentals.get("longBusinessSummary"):
-                                fundamentals["longBusinessSummary"] = str(summary)
+                                fundamentals["longBusinessSummary"] = summary
                             if sector and not fundamentals.get("sector"):
                                 fundamentals["sector"] = str(sector)
                             if industry and not fundamentals.get("industry"):
                                 fundamentals["industry"] = str(industry)
+                            if profile_name and not (fundamentals.get("longName") or fundamentals.get("shortName")):
+                                fundamentals["longName"] = profile_name
                             fundamentals["external_profile_source"] = "aandelenpagina.nl"
                             fundamentals["external_profile_attribution"] = "Aandelenpagina.nl"
                             if profile.get("sources"):
@@ -463,6 +516,17 @@ def main():
                     FUNDAMENTALS_PAUSED = True
                 else:
                     LOG.exception("Fondamentaux indisponibles pour %s", symbol)
+            # Nom manquant : dernier recours dans le référentiel public OpenFIGI (sans clé).
+            if not (fundamentals.get("longName") or fundamentals.get("shortName")) and not FUNDAMENTALS_PAUSED:
+                try:
+                    figi_name, _figi_status = extra_sources.resolve_company_name_figi(symbol)
+                except Exception as exc:
+                    figi_name = None
+                    LOG.debug("Nom OpenFIGI indisponible %s : %s", symbol, type(exc).__name__)
+                if figi_name:
+                    fundamentals["longName"] = str(figi_name)
+                    fundamentals["name_source"] = "openfigi"
+                    fundamentals_enriched = True
             if bp.YAHOO_CIRCUIT_OPEN or YAHOO_CIRCUIT_OPEN:
                 return "circuit"
             if fundamentals_enriched:

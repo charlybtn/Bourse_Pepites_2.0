@@ -531,6 +531,13 @@ def resolve_isin_chain(ticker, name="", info=None):
             LOG.debug("ISIN Aandelenpagina indisponible %s : %s", ticker, type(exc).__name__)
     if not found:
         try:
+            candidate, _status = extra_sources.resolve_isin_euronext(ticker)
+            if candidate and extra_sources._valid_isin(candidate):
+                found, source = candidate.upper(), "euronext"
+        except Exception as exc:
+            LOG.debug("ISIN Euronext indisponible %s : %s", ticker, type(exc).__name__)
+    if not found:
+        try:
             candidate, _status = extra_sources.resolve_isin_twelvedata(ticker, name)
             if candidate and extra_sources._valid_isin(candidate):
                 found, source = candidate.upper(), "twelvedata_reference"
@@ -3220,6 +3227,8 @@ def run_scan(args):
                 continue
             name = info.get("longName") or info.get("shortName") or ticker
             isin = info.get("isin") or ""
+            if not extra_sources._valid_isin(isin):
+                isin = resolve_isin_chain(ticker, name, info)[0] or ""
             summary = info.get("longBusinessSummary") or ""
             scored.append({
                 "ticker": ticker, "name": name, "isin": isin, "summary": summary,
@@ -3308,6 +3317,8 @@ def run_scan(args):
             drop_info = {}
         d["name"] = drop_info.get("longName") or drop_info.get("shortName") or d["ticker"]
         d["isin"] = drop_info.get("isin") or ""
+        if not extra_sources._valid_isin(d["isin"]):
+            d["isin"] = resolve_isin_chain(d["ticker"], d["name"], drop_info)[0] or ""
         d["summary"] = drop_info.get("longBusinessSummary") or ""
         d["isin_missing"] = not bool(d["isin"])
     if top_drops:

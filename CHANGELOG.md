@@ -1,5 +1,12 @@
 # CHANGELOG — Bourse Pépites
 
+## [2026-12-29] — Informations des titres dans les alertes (GIL.DE)
+
+- **Cause du bug GIL.DE** : la fiche de fondamentaux de GIL.DE (nom DMG MORI AKTIENGESELLSCHAFT, description complète) existait en base mais datait du 23/12, plus vieille que le cache court de 3 h : `export_cumulative_cache` ne la transmettait plus dans `metadata.json`. L'alerte affichait donc le ticker, sans description. Et `resolve_isin` refusait la place `XETA` d'Aandelenpagina car elle était comparée à `XFRA`, donc pas d'ISIN.
+- **Corrections** : `export_cumulative_cache` transmet l'identité (nom, ISIN, description, secteur, industrie) des fiches même anciennes pour les titres exportés. `resolve_isin` compare des groupes de places (`VENUE_ALIASES` : XETA/XETR/XFRA, MTAA/XMIL, WBAH/XWBO...) et interroge le ticker avec et sans suffixe. Nouvelle source ISIN : liste officielle Euronext (`resolve_isin_euronext`). Nouveau nom de secours : OpenFIGI (`resolve_company_name_figi`, sans clé, 2,5 s entre appels). Le profil Aandelenpagina remplit aussi le nom et sait lire les descriptions en dict.
+- **Alertes** : `run_scan` (pépite et chute) lit l'ISIN via `resolve_isin_chain` (donc aussi le registre local). Google n'est pas utilisable à l'heure de l'alerte : le scan est strictement hors ligne et Google n'a pas d'API gratuite. La recherche se fait à la collecte ; vérifié en réel sur GIL.DE : ISIN `DE0005878003` trouvé par Aandelenpagina, nom confirmé par OpenFIGI, et message Telegram simulé « Chute : DMG MORI AKTIENGESELLSCHAFT (DE0005878003) » avec description et sans avertissement.
+- **Tests et documentation** : `.github/workflows/tests/test_infos_titres_2026_12_29.py`, `test_reprise_isin_sources.py` (étape Euronext), README.md, AGENTS.md.
+
 ## [2026-12-29] — Détection des chutes de prix
 
 - **Chutes de prix** : nouveau détecteur `detect_drop(h)` indépendant du score technique. Un titre est retenu si sa dernière clôture baisse d'au moins `CHUTE_MIN_PCT` (défaut 50,0 %) depuis le plus haut close des `CHUTE_FENETRE_SEANCES` séances précédentes (défaut 30, maximum). Exemples vérifiés avec les cours réels : Stellantis 27/10/2026 3,713 € → 17/11/2026 3,32 € (−10,6 % en 15 séances, −22,5 % depuis le plus haut à 4,284 €, détecté seulement avec un seuil plus bas) ; GIL.DE (DMG MORI) 47,7 € → 22,6 € (−52,6 % en 19 séances).

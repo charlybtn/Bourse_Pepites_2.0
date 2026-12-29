@@ -64,24 +64,37 @@ def _valid_isin(value: str) -> bool:
     return total % 10 == 0
 
 
+# Équivalences de places : un même titre peut être coté sur plusieurs systèmes d'une
+# même place (Xetra XETR, Francfort XFRA/XETA, Milan MTAA/XMIL...). On compare un
+# groupe de place, jamais le libellé brut. Décision 2026-12-29.
+VENUE_ALIASES = {
+    "XPAR": "XPAR", "PAR": "XPAR", "FP": "XPAR", "PARIS": "XPAR", "EURONEXTPARIS": "XPAR",
+    "XAMS": "XAMS", "AMS": "XAMS", "AS": "XAMS", "AMSTERDAM": "XAMS", "EURONEXTAMSTERDAM": "XAMS",
+    "XBRU": "XBRU", "BRU": "XBRU", "BR": "XBRU", "BRUSSELS": "XBRU", "EURONEXTBRUSSELS": "XBRU",
+    "XLIS": "XLIS", "LIS": "XLIS", "LS": "XLIS", "LISBON": "XLIS", "EURONEXTLISBON": "XLIS",
+    "XMIL": "XMIL", "MIL": "XMIL", "MI": "XMIL", "MTAA": "XMIL", "IM": "XMIL",
+    "MILAN": "XMIL", "BORSAITALIANA": "XMIL",
+    "XMAD": "XMAD", "MCE": "XMAD", "MC": "XMAD", "SM": "XMAD", "MADRID": "XMAD", "BOLSADEMADRID": "XMAD",
+    "XLON": "XLON", "LSE": "XLON", "L": "XLON", "LN": "XLON", "LONDON": "XLON", "LONDONSTOCKEXCHANGE": "XLON",
+    "XHEL": "XHEL", "HEL": "XHEL", "HE": "XHEL", "FH": "XHEL", "HELSINKI": "XHEL",
+    "XWBO": "XWBO", "WBAH": "XWBO", "VIE": "XWBO", "VI": "XWBO", "AV": "XWBO", "VIENNA": "XWBO",
+    "XDUB": "XDUB", "ISE": "XDUB", "IR": "XDUB", "ID": "XDUB", "DUBLIN": "XDUB",
+    "XFRA": "XFRA", "XETR": "XFRA", "XETA": "XFRA", "XETRA": "XFRA", "FRA": "XFRA",
+    "GER": "XFRA", "DE": "XFRA", "F": "XFRA", "FRANKFURT": "XFRA",
+    "ASEX": "ASEX", "AT": "ASEX", "ATH": "ASEX", "XATH": "ASEX", "ATHEX": "ASEX", "ATHENS": "ASEX",
+}
+
+
+def _venue_key(value) -> str:
+    key = _norm(value)
+    return VENUE_ALIASES.get(key, key)
+
+
 def resolve_isin(ticker: str, exchange: str = "", company_name: str = "") -> tuple[str | None, str]:
     """Recherche ISIN publique sans clé; ne valide que les correspondances non ambiguës."""
     global _last_reference_call
-    exchange_aliases = {
-        "PAR": "XPAR", "PA": "XPAR", "LSE": "XLON", "L": "XLON",
-        "AMS": "XAMS", "AS": "XAMS", "BRU": "XBRU", "BR": "XBRU",
-        "FRA": "XFRA", "GER": "XFRA", "DE": "XFRA", "MIL": "XMIL",
-        "MI": "XMIL", "MCE": "XMAD", "MC": "XMAD", "LIS": "XLIS",
-        "LS": "XLIS", "HEL": "XHEL", "HE": "XHEL", "VIE": "XWBO",
-        "VI": "XWBO", "ISE": "XDUB", "IR": "XDUB",
-        "EURONEXTPARIS": "XPAR", "EURONEXTAMSTERDAM": "XAMS",
-        "EURONEXTBRUSSELS": "XBRU", "EURONEXTLISBON": "XLIS",
-        "LONDONSTOCKEXCHANGE": "XLON", "FRANKFURT": "XFRA",
-        "XETRA": "XFRA", "BORSAITALIANA": "XMIL", "BOLSADEMADRID": "XMAD",
-        "HELSINKI": "XHEL", "VIENNA": "XWBO", "DUBLIN": "XDUB",
-    }
     wanted_ticker = _norm(ticker.rsplit(".", 1)[0])
-    wanted_exchange = _norm(exchange_aliases.get(str(exchange).upper(), exchange))
+    wanted_exchange = _venue_key(exchange)
     wanted_name = _norm(company_name)
 
     def query_api(query: str) -> list[dict] | None:
@@ -110,7 +123,7 @@ def resolve_isin(ticker: str, exchange: str = "", company_name: str = "") -> tup
                     return [x for x in value if isinstance(x, dict)]
         return []
 
-    queries = [ticker]
+    queries = [base_ticker for base_ticker in [ticker, ticker.rsplit(".", 1)[0] if "." in ticker else ""] if base_ticker]
     if company_name and _norm(company_name) != wanted_ticker:
         queries.append(company_name)
     ambiguous_seen = False
@@ -128,7 +141,7 @@ def resolve_isin(ticker: str, exchange: str = "", company_name: str = "") -> tup
         for row in rows:
             row_ticker = _norm(row.get("ticker") or row.get("symbol") or "")
             row_name = _norm(row.get("name") or row.get("company_name") or "")
-            row_venue = _norm(
+            row_venue = _venue_key(
                 row.get("venue") or row.get("trading_venue_mic") or row.get("exchange") or ""
             )
             ticker_match = row_ticker == wanted_ticker or (
@@ -519,3 +532,129 @@ def fetch_euronext_history(isin: str, mic: str, start_date: str, end_date: str) 
         out.append({"date": day.isoformat(), "open": open_price, "high": high_price, "low": low_price, "close": close_price, "volume": volume})
     _euronext_failures = 0
     return sorted(out, key=lambda r: r["date"])
+
+# --- Compléments d'identité (sans clé) : ISIN Euronext officiel, nom OpenFIGI ---
+
+def resolve_isin_euronext(ticker: str) -> tuple[str | None, str]:
+    """Cherche l'ISIN dans la liste officielle des actions Euronext (sans clé).
+
+    Correspondance stricte : même symbole et même place (MIC Euronext). Retourne (isin, statut).
+    """
+    raw = str(ticker or "").upper()
+    base, _, suffix = raw.rpartition(".")
+    if not base:
+        base, suffix = raw, ""
+    wanted_symbol = _norm(base)
+    wanted_mic = YAHOO_SUFFIX_TO_MIC.get(suffix, "")
+    if not wanted_symbol or wanted_mic not in EURONEXT_MIC_TO_SUFFIX:
+        return None, "unknown"
+    try:
+        rows = fetch_euronext_instruments()
+    except Exception as exc:
+        LOG.warning("Liste Euronext indisponible pour l'ISIN de %s (%s)", ticker, type(exc).__name__)
+        return None, "unknown"
+    matches = sorted({
+        str(row.get("isin") or "").strip().upper()
+        for row in rows
+        if str(row.get("symbol") or "").upper() == wanted_symbol
+        and str(row.get("mic") or "").upper() == wanted_mic
+        and _valid_isin(row.get("isin"))
+    })
+    if len(matches) == 1:
+        return matches[0], "euronext"
+    if len(matches) > 1:
+        return None, "ambiguous"
+    return None, "unknown"
+
+
+OPENFIGI_MAPPING_URL = "https://api.openfigi.com/v3/mapping"
+OPENFIGI_MIN_INTERVAL = float(os.environ.get("OPENFIGI_INTERVALLE_SECONDES", "2.5") or 2.5)
+OPENFIGI_MAX_FAILURES = 3
+OPENFIGI_MAX_CALLS_PER_RUN = int(os.environ.get("OPENFIGI_MAX_PAR_RUN", "40") or 40)
+OPENFIGI_ENABLED = os.environ.get("OPENFIGI_NOM", "1").strip().lower() not in {"0", "false", "non", "off"}
+OPENFIGI_EXCHANGE_CODES = {
+    "PA": "FP", "AS": "NA", "BR": "BB", "LS": "PL", "MI": "IM", "MC": "SM",
+    "L": "LN", "HE": "FH", "VI": "AV", "IR": "ID", "DE": "GR", "F": "GR",
+}
+_last_openfigi_call = 0.0
+_openfigi_failures = 0
+_openfigi_calls = 0
+
+
+def reset_openfigi_state() -> None:
+    """Réinitialise le compteur d'appels et les échecs OpenFIGI (début de run)."""
+    global _last_openfigi_call, _openfigi_failures, _openfigi_calls
+    _last_openfigi_call = 0.0
+    _openfigi_failures = 0
+    _openfigi_calls = 0
+
+
+def resolve_company_name_figi(ticker: str) -> tuple[str | None, str]:
+    """Recherche le nom de la société dans le référentiel public OpenFIGI (gratuit, sans clé).
+
+    Utilisé uniquement quand les données de collecte n'ont pas de nom (longName/shortName).
+    N'accepte qu'un nom unique pour le symbole et la place. Retourne (nom, statut) ;
+    statut parmi openfigi, ambiguous, unknown, unavailable (source abandonnée) ou quota_run.
+    """
+    global _last_openfigi_call, _openfigi_failures, _openfigi_calls
+    if not OPENFIGI_ENABLED or _openfigi_failures >= OPENFIGI_MAX_FAILURES:
+        return None, "unavailable"
+    if _openfigi_calls >= OPENFIGI_MAX_CALLS_PER_RUN:
+        return None, "quota_run"
+    raw = str(ticker or "").upper()
+    base, _, suffix = raw.rpartition(".")
+    if not base:
+        base, suffix = raw, ""
+    base = re.sub(r"[^A-Z0-9]", "", base)
+    if not base:
+        return None, "unknown"
+    query = {"idType": "TICKER", "idValue": base, "marketSecDes": "Equity"}
+    exch = OPENFIGI_EXCHANGE_CODES.get(suffix, "")
+    if exch:
+        query["exchCode"] = exch
+    delay = OPENFIGI_MIN_INTERVAL - (time.monotonic() - _last_openfigi_call)
+    if delay > 0:
+        time.sleep(delay)
+    _last_openfigi_call = time.monotonic()
+    _openfigi_calls += 1
+    try:
+        response = requests.post(
+            OPENFIGI_MAPPING_URL,
+            json=[query],
+            timeout=(8, 20),
+            headers={"User-Agent": "Bourse-Pepites/1.0 (personal research)", "Content-Type": "application/json"},
+        )
+    except requests.RequestException as exc:
+        _openfigi_failures += 1
+        LOG.warning("OpenFIGI indisponible pour %s (%s)", ticker, type(exc).__name__)
+        return None, "unknown"
+    if response.status_code in (401, 403):
+        _openfigi_failures = OPENFIGI_MAX_FAILURES
+        LOG.warning("OpenFIGI refusé (HTTP %s) : source abandonnée pour ce run.", response.status_code)
+        return None, "unavailable"
+    if response.status_code == 429 or response.status_code != 200:
+        _openfigi_failures += 1
+        LOG.warning("OpenFIGI : réponse HTTP %s pour %s.", response.status_code, ticker)
+        return None, "unknown"
+    try:
+        payload = response.json()
+    except ValueError:
+        _openfigi_failures += 1
+        return None, "unknown"
+    _openfigi_failures = 0
+    rows = []
+    if isinstance(payload, list) and payload and isinstance(payload[0], dict):
+        data = payload[0].get("data")
+        if isinstance(data, list):
+            rows = [row for row in data if isinstance(row, dict)]
+    names = sorted({
+        str(row.get("name") or "").strip()
+        for row in rows
+        if str(row.get("marketSector") or "Equity") in ("Equity", "")
+        and str(row.get("name") or "").strip()
+    })
+    if len(names) == 1:
+        return names[0], "openfigi"
+    if len(names) > 1:
+        return None, "ambiguous"
+    return None, "unknown"

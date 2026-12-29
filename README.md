@@ -99,7 +99,11 @@ Les places secondaires allemandes (`BER`, `DUS`, `HAM`, `MUN`, `STU`) et les MTF
 - Aucun nouveau filtre ATR. Les règles ATR existantes sont conservées.
 - Score technique (2026-12-23) : minimum **40 points sur 100** (`SCORE_MIN`, au lieu de 50). Le critère du volume du jour exige désormais **au moins 1,0 fois la moyenne des 20 séances** (`VOLUME_RATIO_MIN`, au lieu de 1,5). Le critère du cours au-dessus de la moyenne mobile 200 jours est conservé.
 
-Yahoo Finance reste prioritaire. Si l'ISIN manque dans le screener Yahoo, le programme interroge l'API publique Aandelenpagina, sans clé, limitée à 100 requêtes/minute/IP. Seule une correspondance non ambiguë ticker/place est acceptée.
+Yahoo Finance reste prioritaire. Si l'ISIN manque dans le screener Yahoo, le programme interroge l'API publique Aandelenpagina, sans clé, limitée à 100 requêtes/minute/IP. Seule une correspondance non ambiguë ticker/place est acceptée. Les places sont comparées par groupe (`VENUE_ALIASES`) : Xeta/Francfort (`XETA`, `XETR`, `XFRA`), Milan (`MTAA`, `XMIL`), Vienne (`WBAH`, `XWBO`), etc. La liste officielle Euronext et le référentiel public Twelve Data complètent la recherche. Le nom manquant est cherché dans le profil Aandelenpagina puis dans OpenFIGI (sans clé).
+
+### Informations des titres dans les alertes (2026-12-29)
+
+Nom, ISIN et description d'un titre alerté viennent des données de collecte. `export_cumulative_cache` transmet l'identité des fiches de fondamentaux même plus anciennes que le cache de 3 h : sans cela, GIL.DE (DMG MORI) était alerté avec le ticker comme nom, sans ISIN ni description. Le scan Telegram est strictement hors ligne : Google n'est pas interrogeable au moment de l'alerte (pas d'API gratuite, blocage des robots). Toute recherche se fait donc à la collecte : Yahoo, Aandelenpagina (ISIN, description), liste officielle Euronext (ISIN), Twelve Data (ISIN), OpenFIGI (nom). Si une information reste introuvable après ces sources, l'alerte le signale par « ⚠️ Information manquante : ISIN ».
 
 Les titres rejetés par un filtre déterministe sont enregistrés dans `trash_memory`. TTL différencié par raison :
 
