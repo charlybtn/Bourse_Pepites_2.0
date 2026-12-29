@@ -1,5 +1,12 @@
 # CHANGELOG — Bourse Pépites
 
+## [2026-12-29] — Détection des chutes de prix
+
+- **Chutes de prix** : nouveau détecteur `detect_drop(h)` indépendant du score technique. Un titre déclenche une alerte « Chute : … » si sa clôture baisse d'au moins `CHUTE_MIN_PCT` (défaut 10,0 %) sur `CHUTE_FENETRE_SEANCES` séances (défaut 15). Exemple vérifié avec les cours réels de Stellantis : 27/10/2026 3,713 € → 17/11/2026 3,32 €, soit −10,6 % en 15 séances (−22,5 % depuis le plus haut de la fenêtre à 4,284 €).
+- **Alerte et suivi** : une seule alerte de chute par run (la plus forte baisse hors dossier d'exclusion), format `format_drop_alerts`, enregistrement dans `suivi.json` avec `strategie="chute"`. Les seuils existants ne changent pas.
+- **Télémétrie et tableau de bord** : `derniere_execution.json` reçoit `audit.chutes` (fenêtre, seuil, nombre détecté, 10 plus fortes baisses) ; le tableau de bord affiche le bloc « Chutes détectées (dernier scan) ».
+- **Documentation et tests** : README.md, AGENTS.md et `.github/workflows/tests/test_chutes_2026_12_29.py`.
+
 ## [2026-12-26] — Corrections de l'audit des runs #104–#106
 
 - **Suivi** : le compteur `seances` ne compte plus la séance du jour de l'alerte quand l'alerte est donnée après la clôture (exemple : alerte le 22/12 à 23:00 → `seances=2` le 24/12). Un `suivi.json` local corrompu est copié en `suivi.json.corrompu` avant relecture distante. Les écritures locales sont atomiques et un échec d'écriture est journalisé.

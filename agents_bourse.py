@@ -626,6 +626,8 @@ class Config:
     tax_rate: float = env_float("TAUX_PRELEVEMENTS", 0.186, 0)
     min_net_gain_pct: float = env_float("MIN_NET_GAIN_PCT", 10.0, 0)
     min_win_probability: float = env_float("MIN_WIN_PROBABILITY", 0.60, 0)
+    drop_window_sessions: int = env_int("CHUTE_FENETRE_SEANCES", 15, 2)
+    drop_min_pct: float = env_float("CHUTE_MIN_PCT", 10.0, 0)
 
 CFG = Config()
 if CFG.price_min >= CFG.price_max:
@@ -1108,6 +1110,40 @@ def indicators(h):
     if not all(map(math.isfinite, [price, atr_value])) or price <= 0:
         return None
     return {"price": price, "rsi": float(rsi.iloc[last]), "atr": atr_value, "atr_pct": atr_value / price * 100, "volume_ratio": float(vol_ratio.iloc[last]) if pd.notna(vol_ratio.iloc[last]) else 0.0, "daily_value": float(avg_value.iloc[last]) if pd.notna(avg_value.iloc[last]) else 0.0, "pullback_pct": float((price / close.rolling(20).max().iloc[last] - 1) * 100), "return_5d_pct": float((price / close.iloc[-6] - 1) * 100), "return_20d_pct": float((price / close.iloc[-21] - 1) * 100), "trend": bool(price > float(close.rolling(200).mean().iloc[last])), "macd_rising": bool(hist.iloc[-1] > hist.iloc[-2] > hist.iloc[-3]), "breakout": bool(price > float(resistance.iloc[last])) if pd.notna(resistance.iloc[last]) else False, "last_date": str(h.index[-1].date()), "history_sessions": int(len(h)), "weak_history": bool(len(h) < HISTORY_FULL_SESSIONS)}
+
+def detect_drop(h, window=None, min_pct=None):
+    """Détecte une chute de prix récente (clôture du début de fenêtre -> dernière clôture).
+
+    Retourne un dict (dates, prix, baisse en %, plus haut de la fenêtre) si la baisse
+    atteint au moins min_pct sur window séances, sinon None.
+    """
+    window = CFG.drop_window_sessions if window is None else int(window)
+    min_pct = CFG.drop_min_pct if min_pct is None else float(min_pct)
+    h = clean_history(h, drop_partial_last=True)
+    if h.empty or len(h) < window + 1:
+        return None
+    close = h["Close"]
+    start_price = float(close.iloc[-(window + 1)])
+    end_price = float(close.iloc[-1])
+    if not all(map(math.isfinite, [start_price, end_price])) or start_price <= 0:
+        return None
+    change_pct = (end_price / start_price - 1) * 100
+    if change_pct > -abs(min_pct) + 1e-9:
+        return None
+    window_closes = close.iloc[-(window + 1):]
+    high_price = float(window_closes.max())
+    low_price = float(window_closes.min())
+    return {
+        "window_sessions": window,
+        "start_date": str(pd.Timestamp(h.index[-(window + 1)]).date()),
+        "end_date": str(pd.Timestamp(h.index[-1]).date()),
+        "start_price": start_price,
+        "end_price": end_price,
+        "change_pct": change_pct,
+        "high_price": high_price,
+        "low_price": low_price,
+        "from_high_pct": (end_price / high_price - 1) * 100 if high_price > 0 else 0.0,
+    }
 
 def resolve_targets(ind):
     if CFG.target_pct > 0:
@@ -2472,6 +2508,31 @@ def format_alerts(alerts):
         lines.append("")
     return "\n".join(lines).strip()
 
+def format_drop_alerts(alerts):
+    lines = []
+    for a in alerts:
+        name_isin = f"Chute : {a['name']}"
+        if a.get('isin'):
+            name_isin += f" ({a['isin']})"
+        lines.append(name_isin)
+        if not a.get('isin'):
+            lines.append("⚠️ Information manquante : ISIN introuvable après toutes les recherches")
+        if a.get("weak_history"):
+            lines.append(f"⚠️ Attention historique faible : {int(a.get('history_sessions', 0))} séances (moins de {HISTORY_FULL_SESSIONS}). Indicateurs et probabilité moins fiables")
+        lines.append(f"Ticker : {a['ticker']} | Date du cours : {a.get('last_date', now().strftime('%Y-%m-%d'))}")
+        lines.append(f"Baisse : {a['change_pct']:.1f}% en {a['window_sessions']} séances (du {a['start_date']} au {a['end_date']})")
+        lines.append(f"Cours : {a['start_price']:.2f} € le {a['start_date']} → {a['end_price']:.2f} € le {a['end_date']} | Plus haut de la fenêtre : {a['high_price']:.2f} € ({a['from_high_pct']:.1f}% depuis ce plus haut)")
+        if a.get('exit_price') is not None:
+            stop_price = a['price'] * (1 - a['stop_pct'] / 100)
+            lines.append(f"Prix d'entrée : {a['price']:.2f} € | Prix max d'entrée : {a['max_entry']:.2f} € | Sortie à : {a['exit_price']:.2f} € | Stop : {stop_price:.2f} € (-{a['stop_pct']:.1f}%)")
+        if a.get('p_win') is not None:
+            lines.append(f"Chance d'atteindre la cible (indicatif) : {a['p_win'] * 100:.1f}%")
+        lines.append(f"RSI : {a.get('rsi', 0):.0f}")
+        desc = get_short_description(a.get('summary', ''))
+        lines.append(f"Description : {desc}")
+        lines.append("")
+    return "\n".join(lines).strip()
+
 def write_telemetry(n_candidates, n_histories, n_scored, n_alerts, alerts, t0, errors, near_misses=None, incomplete_processed=0, audit=None):
     payload = {
         "run_at": now().isoformat(),
@@ -2920,6 +2981,7 @@ def run_scan(args):
     histories_total = 0
     incomplete_processed = 0
     near_misses_candidates = []
+    drop_candidates = []
     potential_net_gains = []
     batch_size = max(50, min(CFG.batch_size * CFG.screener_workers, 600))
     total_batches = (len(tickers) + batch_size - 1) // batch_size
@@ -2974,6 +3036,32 @@ def run_scan(args):
                 count("no_indicators")
                 remember_rejection(rejected_this_run, ticker, "no_indicators")
                 continue
+            drop = detect_drop(h)
+            if drop:
+                count("drop_detected")
+                drop_target_pct, drop_stop_pct = resolve_targets(ind)
+                drop_news_items = OFFLINE_METADATA.get(ticker, {}).get("news", []) if OFFLINE_DATA_DIR is not None else []
+                drop_news = news_sentiment(drop_news_items)
+                drop_boot = bootstrap_probability(h, drop_target_pct, drop_stop_pct, seed=SIM_SEED, news_score=drop_news["score"])
+                drop_candidates.append({
+                    "ticker": ticker,
+                    "price": ind["price"],
+                    "atr_pct": ind["atr_pct"],
+                    "rsi": ind["rsi"],
+                    "target_pct": drop_target_pct,
+                    "stop_pct": drop_stop_pct,
+                    "exit_price": ind["price"] * (1 + drop_target_pct / 100),
+                    "max_entry": ind["price"] * 1.01,
+                    "p_win": drop_boot["p_win"] if drop_boot else None,
+                    "p_low": drop_boot["p_low"] if drop_boot else None,
+                    "news_score": drop_news["score"],
+                    "news_articles": int(drop_news["articles"]),
+                    "last_date": ind.get("last_date", now().strftime("%Y-%m-%d")),
+                    "incomplete": is_incomplete,
+                    "weak_history": bool(ind.get("weak_history")),
+                    "history_sessions": int(ind.get("history_sessions", 0)),
+                    **drop,
+                })
             # Audit 2.0 : gain net potentiel atteignable avec la cible dérivée de l'ATR, avant tout filtre.
             potential_target_pct, _potential_stop_pct = resolve_targets(ind)
             potential_exit = ind["price"] * (1 + potential_target_pct / 100)
@@ -3122,6 +3210,51 @@ def run_scan(args):
             LOG.info("[DRY-RUN] %d alerte(s) formatée(s) :\n%s", len(top_alerts), text[:1000])
     else:
         LOG.info("Aucune alerte retenue sur ce run.")
+    # Chutes de prix : alerte dédiée, indépendante du score technique (une seule par run).
+    drop_candidates.sort(key=lambda c: c["change_pct"])
+    drop_alerts = []
+    if folder is not None:
+        for c in drop_candidates:
+            if c["ticker"].upper() in folder:
+                count("drop_spam_filtered")
+                continue
+            if any(c["ticker"] == a["ticker"] for a in top_alerts):
+                continue
+            drop_alerts.append(c)
+    top_drops = drop_alerts[:1]
+    for d in top_drops:
+        try:
+            drop_info = get_fundamental_info(d["ticker"])
+        except Exception:
+            drop_info = {}
+        d["name"] = drop_info.get("longName") or drop_info.get("shortName") or d["ticker"]
+        d["isin"] = drop_info.get("isin") or ""
+        d["summary"] = drop_info.get("longBusinessSummary") or ""
+        d["isin_missing"] = not bool(d["isin"])
+    if top_drops:
+        drop_text = format_drop_alerts(top_drops)
+        if not DRY_RUN:
+            drop_sent = send_telegram(drop_text, subject=None)
+            if drop_sent:
+                drop_sent_at = now().isoformat()
+                try:
+                    from suivi import enregistrer_alerte
+                    for d in top_drops:
+                        enregistrer_alerte({
+                            "ticker": d["ticker"], "nom": d["name"],
+                            "isin": d["isin"] or "Inconnu", "date_alerte": drop_sent_at,
+                            "prix_actuel": d["price"], "prix_cible": d["exit_price"],
+                            "prix_stop": d["price"] * (1 - d["stop_pct"] / 100),
+                            "prix_achat_max": d["max_entry"], "horizon": CFG.horizon,
+                            "strategie": "chute", "duree_estimee_seances": 15,
+                            "p_win": d["p_win"], "p_low": d["p_low"],
+                        })
+                except Exception as exc:
+                    LOG.exception("Alerte de chute envoyée mais suivi non enregistré : %s", type(exc).__name__)
+            else:
+                LOG.error("Envoi Telegram de la chute échoué : alerte non mémorisée")
+        else:
+            LOG.info("[DRY-RUN] %d chute(s) formatée(s) :\n%s", len(top_drops), drop_text[:1000])
     if not DRY_RUN:
         rejection_memory.update(rejected_this_run)
         save_rejection_memory(rejection_memory)
@@ -3138,8 +3271,23 @@ def run_scan(args):
             LOG.exception("Statistiques actions choisies en échec : %s", type(exc).__name__)
     gains_sorted = sorted(potential_net_gains)
     median_gain = round(gains_sorted[int(round(0.5 * (len(gains_sorted) - 1)))], 2) if gains_sorted else None
+    drops_public = []
+    for d in drop_candidates[:10]:
+        drop_info = OFFLINE_METADATA.get(d["ticker"], {}).get("fundamentals", {}) if OFFLINE_DATA_DIR is not None else {}
+        drops_public.append({
+            "ticker": d["ticker"],
+            "nom": drop_info.get("longName") or drop_info.get("shortName") or d["ticker"],
+            "debut": d["start_date"],
+            "fin": d["end_date"],
+            "prix_debut": round(d["start_price"], 3),
+            "prix_fin": round(d["end_price"], 3),
+            "baisse_pct": round(d["change_pct"], 2),
+            "plus_haut": round(d["high_price"], 3),
+            "recul_plus_haut_pct": round(d["from_high_pct"], 2),
+        })
+    alert_count = len(top_alerts) + len(top_drops)
     audit = {
-        "funnel": {key: int(STATS.get(key, 0)) for key in ("history_stale", "no_indicators", "below_technical_score", "no_bootstrap", "below_probability_or_lower_bound", "passed_probability", "below_min_net_gain", "spam_filtered")},
+        "funnel": {key: int(STATS.get(key, 0)) for key in ("history_stale", "no_indicators", "below_technical_score", "no_bootstrap", "below_probability_or_lower_bound", "passed_probability", "below_min_net_gain", "spam_filtered", "drop_detected", "drop_spam_filtered")},
         "analysed_with_indicators": len(gains_sorted),
         "potential_net_gain_eur": {
             "min": round(gains_sorted[0], 2) if gains_sorted else None,
@@ -3148,10 +3296,17 @@ def run_scan(args):
             "at_least_min_net_gain": int(STATS.get("net_gain_feasible", 0)),
             "min_net_gain_pct_required": CFG.min_net_gain_pct,
         },
+        "chutes": {
+            "fenetre_seances": CFG.drop_window_sessions,
+            "baisse_min_pct": CFG.drop_min_pct,
+            "detectees": int(STATS.get("drop_detected", 0)),
+            "envoyees": len(top_drops),
+            "top": drops_public,
+        },
     }
-    write_telemetry(attempted_total, histories_total, len(scored), len(top_alerts), top_alerts, t0, errors, near_misses=near_misses, incomplete_processed=incomplete_processed, audit=audit)
+    write_telemetry(attempted_total, histories_total, len(scored), alert_count, top_alerts, t0, errors, near_misses=near_misses, incomplete_processed=incomplete_processed, audit=audit)
     LOG.info("Progression : curseur %s/%s | %d échecs non rejoués | %d incomplets traités | %d near misses", (state.get("curseur", 0) if state else 0), (len(state.get("candidats", [])) if state else 0), total_failed, incomplete_processed, len(near_misses))
-    LOG.info("=== Terminé en %.1f s | %d alertes ===", time.time() - t0, len(top_alerts))
+    LOG.info("=== Terminé en %.1f s | %d alertes ===", time.time() - t0, alert_count)
     return 0
 
 def main():

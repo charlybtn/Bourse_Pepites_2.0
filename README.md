@@ -145,6 +145,17 @@ La sauvegarde permanente nécessite : `contents: write` dans le workflow (déjà
 
 Le job `reset-universe` vide `trash_memory`, `universe_membership`, `isin_lookup_cache` et `discovery_state` dans la base de découverte **et** dans les 12 bases `history-store-0` à `history-store-11`, puis supprime les fichiers de progression. Ce vidage fait chuter le nombre de lignes sous 50 % du snapshot distant : `persist_history.py save` le refuserait. Le job positionne donc `FORCE_SNAPSHOT_SAVE=1`, uniquement pour ses propres sauvegardes. Les jobs `discover-universe` et `collect` ne restaurent pas le cache Actions quand `reset_all=true`, sinon les anciennes lignes réapparaîtraient à la restauration.
 
+## Détection des chutes de prix (2026-12-29)
+
+Le scanner détecte aussi les titres qui ont fortement baissé sur une fenêtre récente, par exemple Stellantis entre le 27 octobre et le 17 novembre 2026 (clôture 3,713 € → 3,32 €, soit −10,6 % en 15 séances, et −22,5 % depuis le plus haut de la fenêtre à 4,284 €).
+
+- Règle : baisse de clôture à clôture d'au moins **10 %** (`CHUTE_MIN_PCT`) sur les **15 dernières séances** (`CHUTE_FENETRE_SEANCES`).
+- Cette détection est indépendante du score technique et de la probabilité de réussite : un titre en baisse est refusé par le funnel « pépite » (cours sous la MM200, RSI bas).
+- Une seule alerte de chute par run (la plus forte baisse non déjà suivie). L'alerte Telegram « Chute : … » donne les dates, les deux cours, la baisse en %, le plus haut de la fenêtre et le recul depuis ce plus haut, puis le prix d'entrée, la cible, le stop et la chance d'atteindre la cible (indicatif).
+- L'alerte est enregistrée dans `suivi.json` avec la stratégie `chute` : elle apparaît sur le tableau de bord et entre dans le dossier d'exclusion comme les autres alertes (pas de répétition tant qu'elle est ouverte).
+- `derniere_execution.json` contient `audit.chutes` : fenêtre, seuil, nombre de chutes détectées et les 10 plus fortes baisses du run ; le tableau de bord les affiche sous « Chutes détectées (dernier scan) ».
+- Réglages : `CHUTE_FENETRE_SEANCES` (défaut 15) et `CHUTE_MIN_PCT` (défaut 10.0).
+
 ## Cible de gain
 
 `CIBLE_MAX_PCT` vaut 0 par défaut : la cible n'est pas fixe, elle est dérivée de l'ATR (`max(target_min_pct, atr_pct * 3)`). Une valeur supérieure à 0 impose une cible fixe en pourcentage.

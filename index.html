@@ -52,6 +52,7 @@ svg.gr{width:100%;height:auto;display:block;margin-bottom:4px}
   <div class="resume" id="resume"></div>
   <div id="bilan"></div>
   <div id="liste"></div>
+  <div id="chutes"></div>
   <div class="pied"><label>Frais par ordre (% du montant)</label><input id="frais" type="number" step="0.01" inputmode="decimal" onchange="majFrais(this.value)">
   <label>Hypothèse de prélèvements sur les gains (%)</label><input id="prel" type="number" step="0.1" inputmode="decimal" onchange="majPrel(this.value)">
   <label>Jeton GitHub pour synchroniser tes choix</label><input id="gh" type="password" autocomplete="off" placeholder="non configuré" onchange="majJeton(this.value)">
@@ -234,6 +235,13 @@ function afficher() {
     if (MASQUEES) html += masquees.map(a => `<div class="carte haut"><span>${esc(a.nom)} <span class="tick">${esc(a.ticker)} · ${fd(a.date_alerte)}</span></span><button data-action="restaurer" data-k="${esc(CLE(a))}">Restaurer</button></div>`).join("");
   }
   $("#liste").innerHTML = html || '<div class="vide">Aucune alerte pour l\'instant.</div>';
+  const chutes = (STATUT && STATUT.audit && STATUT.audit.chutes && STATUT.audit.chutes.top) || [];
+  const elChutes = document.getElementById("chutes");
+  if (elChutes) {
+    elChutes.innerHTML = chutes.length ? "<h2>Chutes détectées (dernier scan)</h2>" + chutes.map(c =>
+      `<div class="carte"><div class="haut"><div><span class="nom">${esc(c.nom)}</span> <span class="tick">${esc(c.ticker)}</span></div><span class="badge neg">${Number(c.baisse_pct).toFixed(1)} %</span></div>
+      <div class="ligne"><span>${fd(c.debut)} · ${eur(c.prix_debut)}</span><span>${fd(c.fin)} · ${eur(c.prix_fin)}</span><span>Plus haut ${eur(c.plus_haut)}</span></div></div>`).join("") : "";
+  }
   const formatDate = value => value
     ? new Date(value).toLocaleString("fr-FR", {dateStyle: "short", timeStyle: "short"})
     : "jamais";
