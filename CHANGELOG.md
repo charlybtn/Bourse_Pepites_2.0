@@ -1,5 +1,14 @@
 # CHANGELOG — Bourse Pépites
 
+## [2026-12-30] — Présentation en français de l'entreprise dans les alertes
+
+- **Demande de l'utilisateur** : la description anglaise qui suivait le RSI dans l'alerte de chute était inutile. Elle est remplacée par une petite présentation de l'entreprise en français.
+- **Correction** : nouvelle fonction `company_presentation(alert)` et ligne « Présentation : … » dans `format_drop_alerts` et `format_alerts`, à la place de « Description : … ». Le texte est construit strictement hors ligne avec les champs de la fiche de collecte : pays, secteur, activité, siège et site, traduits par les tables internes `PAYS_FR`, `SECTEUR_FR`, `ACTIVITE_FR` (aucun appel réseau, aucune dépendance ajoutée). Exemple : « Ramsay Générale de Santé SA est une société française du secteur de la santé (cliniques et établissements de soins). Siège : Saint-Ouen-sur-Seine. Site : ramsaysante.fr. »
+- **Données transmises** : `run_scan` ajoute `country`, `sector`, `industry`, `city` et `website` aux alertes pépite et chute (lus dans `metadata.json` hors ligne).
+- **Sans informations** (ETP, fiche vide) : « Présentation non disponible. ».
+- **Inchangé** : seuils, détection, probabilité, gain net, tri, dossier d'exclusion.
+- **Tests et documentation** : `.github/workflows/tests/test_chutes_2026_12_29.py`, `test_infos_titres_2026_12_29.py`, AGENTS.md, README.md, NOTES_CORRECTIONS.md.
+
 ## [2026-12-30] — Chance de remontée des chutes : 60 % de chance de gagner 10 % net
 
 - **Cause** : `chute_probability` calibrait la cible par recherche binaire pour que la probabilité tombe juste au-dessus de 60 %. Les alertes affichaient donc toutes « 60.0% » (3000 ou 3001 simulations sur 5000), avec des cibles différentes selon le titre : le seuil n'était pas une probabilité réelle.

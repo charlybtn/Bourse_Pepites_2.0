@@ -2556,6 +2556,226 @@ def get_short_description(summary):
     sentences = re.split(r'(?<=[.!?])\s+', summary.strip())
     return " ".join(sentences[:3])
 
+# Présentation des entreprises en français (règle 2026-12-30) : les descriptions
+# longBusinessSummary des fiches de collecte sont en anglais et ne sont plus affichées.
+# La présentation est construite hors ligne avec les champs structurés de la fiche
+# (pays, secteur, activité, siège, site), traduits par les tables ci-dessous.
+PAYS_FR = {
+    "France": "française", "Germany": "allemande", "Italy": "italienne", "Finland": "finlandaise",
+    "United States": "américaine", "Spain": "espagnole", "Greece": "grecque", "Belgium": "belge",
+    "Netherlands": "néerlandaise", "United Kingdom": "britannique", "Austria": "autrichienne",
+    "Portugal": "portugaise", "Canada": "canadienne", "Switzerland": "suisse",
+    "Luxembourg": "luxembourgeoise", "Ireland": "irlandaise", "China": "chinoise",
+    "Denmark": "danoise", "Japan": "japonaise", "Sweden": "suédoise", "Australia": "australienne",
+    "Norway": "norvégienne", "Brazil": "brésilienne", "Cyprus": "chypriote", "Poland": "polonaise",
+    "Hong Kong": "hongkongaise", "South Africa": "sud-africaine", "Lithuania": "lituanienne",
+    "Zambia": "zambienne", "South Korea": "sud-coréenne", "Czech Republic": "tchèque",
+    "Monaco": "monégasque", "Guernsey": "de Guernesey", "Bulgaria": "bulgare",
+    "Singapore": "singapourienne", "Gabon": "gabonaise", "India": "indienne",
+    "Mexico": "mexicaine", "Turkey": "turque", "Hungary": "hongroise", "Romania": "roumaine",
+    "Estonia": "estonienne", "Latvia": "lettone", "Croatia": "croate", "Slovenia": "slovène",
+    "Taiwan": "taïwanaise", "Israel": "israélienne", "Iceland": "islandaise",
+    "New Zealand": "néo-zélandaise", "Argentina": "argentine", "Chile": "chilienne",
+    "Colombia": "colombienne", "Peru": "péruvienne", "Morocco": "marocaine", "Egypt": "égyptienne",
+    "Nigeria": "nigériane", "Kenya": "kényane", "Saudi Arabia": "saoudienne",
+    "United Arab Emirates": "émirienne", "Qatar": "qatarie", "Kuwait": "koweïtienne",
+    "Ukraine": "ukrainienne", "Russia": "russe", "Serbia": "serbe", "Malta": "maltaise",
+    "Jersey": "de Jersey", "Bermuda": "des Bermudes", "Cayman Islands": "des îles Caïmans",
+    "Panama": "panaméenne", "Thailand": "thaïlandaise", "Malaysia": "malaisienne",
+    "Indonesia": "indonésienne", "Philippines": "philippine", "Vietnam": "vietnamienne",
+}
+
+SECTEUR_FR = {
+    "Technology": "de la technologie",
+    "Healthcare": "de la santé",
+    "Financial Services": "des services financiers",
+    "Financials": "de la finance",
+    "Consumer Cyclical": "de la consommation cyclique",
+    "Consumer Discretionary": "de la consommation discrétionnaire",
+    "Consumer Defensive": "de la consommation de base",
+    "Industrials": "de l'industrie",
+    "Energy": "de l'énergie",
+    "Utilities": "des services publics",
+    "Real Estate": "de l'immobilier",
+    "Basic Materials": "des matières premières",
+    "Communication Services": "de la communication",
+}
+
+ACTIVITE_FR = {
+    "Advertising Agencies": "agences de publicité",
+    "Aerospace & Defense": "aéronautique et défense",
+    "Agricultural Inputs": "intrants agricoles",
+    "Airlines": "compagnies aériennes",
+    "Airports & Air Services": "aéroports et services aériens",
+    "Aluminum": "aluminium",
+    "Apparel Manufacturing": "fabrication de vêtements",
+    "Apparel Retail": "vente de vêtements",
+    "Asset Management": "gestion d'actifs",
+    "Auto & Truck Dealerships": "concessionnaires automobiles",
+    "Auto Manufacturers": "constructeurs automobiles",
+    "Auto Parts": "équipementiers automobiles",
+    "Banks - Diversified": "banques diversifiées",
+    "Banks - Regional": "banques régionales",
+    "Beverages - Brewers": "brasseries",
+    "Beverages - Non-Alcoholic": "boissons sans alcool",
+    "Beverages - Wineries & Distilleries": "vins et spiritueux",
+    "Biotechnology": "biotechnologie",
+    "Broadcasting": "audiovisuel",
+    "Building Materials": "matériaux de construction",
+    "Building Products & Equipment": "produits et équipements de construction",
+    "Business Equipment & Supplies": "équipements et fournitures de bureau",
+    "Capital Markets": "marchés de capitaux",
+    "Chemicals": "chimie",
+    "Communication Equipment": "équipements de télécommunication",
+    "Computer Hardware": "matériel informatique",
+    "Confectioners": "confiserie",
+    "Conglomerates": "conglomérats",
+    "Consulting Services": "conseil",
+    "Consumer Electronics": "électronique grand public",
+    "Copper": "cuivre",
+    "Credit Services": "services de crédit",
+    "Department Stores": "grands magasins",
+    "Diagnostics & Research": "diagnostic et recherche",
+    "Discount Stores": "magasins discount",
+    "Drug Manufacturers - General": "laboratoires pharmaceutiques",
+    "Drug Manufacturers - Specialty & Generic": "médicaments spécialisés et génériques",
+    "Education & Training Services": "formation et enseignement",
+    "Electrical Equipment & Parts": "équipements et composants électriques",
+    "Electronic Components": "composants électroniques",
+    "Electronic Gaming & Multimedia": "jeux vidéo et multimédia",
+    "Electronics & Computer Distribution": "distribution d'électronique et d'informatique",
+    "Engineering & Construction": "ingénierie et construction",
+    "Entertainment": "divertissement",
+    "Farm & Heavy Construction Machinery": "machines agricoles et de chantier",
+    "Farm Products": "produits agricoles",
+    "Financial Conglomerates": "conglomérats financiers",
+    "Financial Data & Stock Exchanges": "données financières et bourses",
+    "Food Distribution": "distribution alimentaire",
+    "Footwear & Accessories": "chaussures et accessoires",
+    "Furnishings, Fixtures & Appliances": "ameublement et électroménager",
+    "Gambling": "paris et jeux d'argent",
+    "Gold": "or",
+    "Grocery Stores": "grande distribution alimentaire",
+    "Health Information Services": "services d'information de santé",
+    "Healthcare Plans": "assurance santé",
+    "Home Improvement Retail": "bricolage et aménagement de la maison",
+    "Household & Personal Products": "produits ménagers et d'hygiène",
+    "Industrial Distribution": "distribution industrielle",
+    "Information Technology Services": "services informatiques",
+    "Infrastructure Operations": "exploitation d'infrastructures",
+    "Insurance - Diversified": "assurance",
+    "Insurance - Life": "assurance vie",
+    "Insurance - Property & Casualty": "assurance dommages",
+    "Insurance - Reinsurance": "réassurance",
+    "Integrated Freight & Logistics": "transport et logistique",
+    "Internet Content & Information": "contenus et services en ligne",
+    "Internet Retail": "vente en ligne",
+    "Leisure": "loisirs",
+    "Lodging": "hôtellerie",
+    "Lumber & Wood Production": "bois et scierie",
+    "Luxury Goods": "produits de luxe",
+    "Marine Shipping": "transport maritime",
+    "Medical Care Facilities": "cliniques et établissements de soins",
+    "Medical Devices": "dispositifs médicaux",
+    "Medical Distribution": "distribution médicale",
+    "Medical Instruments & Supplies": "instruments et fournitures médicales",
+    "Metal Fabrication": "fabrication métallique",
+    "Mortgage Finance": "crédit immobilier",
+    "Oil & Gas Drilling": "forage pétrolier",
+    "Oil & Gas E&P": "exploration et production pétrolières",
+    "Oil & Gas Equipment & Services": "équipements et services pétroliers",
+    "Oil & Gas Integrated": "pétrole et gaz intégrés",
+    "Oil & Gas Midstream": "transport et stockage pétroliers",
+    "Oil & Gas Refining & Marketing": "raffinage et distribution de carburants",
+    "Other Industrial Metals & Mining": "métaux industriels et mines",
+    "Other Precious Metals & Mining": "métaux précieux et mines",
+    "Packaged Foods": "alimentation emballée",
+    "Packaging & Containers": "emballage",
+    "Paper & Paper Products": "papier",
+    "Personal Services": "services aux personnes",
+    "Pharmaceutical Retailers": "pharmacies",
+    "Pollution & Treatment Controls": "traitement de la pollution",
+    "Publishing": "édition",
+    "REIT - Diversified": "immobilier coté (SIIC) diversifié",
+    "REIT - Healthcare Facilities": "immobilier coté (SIIC) de santé",
+    "REIT - Hotel & Motel": "immobilier coté (SIIC) hôtelier",
+    "REIT - Industrial": "immobilier coté (SIIC) industriel",
+    "REIT - Mortgage": "immobilier coté (SIIC) hypothécaire",
+    "REIT - Office": "immobilier coté (SIIC) de bureaux",
+    "REIT - Residential": "immobilier coté (SIIC) résidentiel",
+    "REIT - Retail": "immobilier coté (SIIC) commercial",
+    "Railroads": "transport ferroviaire",
+    "Real Estate - Development": "promotion immobilière",
+    "Real Estate - Diversified": "immobilier diversifié",
+    "Real Estate Services": "services immobiliers",
+    "Recreational Vehicles": "véhicules de loisirs",
+    "Rental & Leasing Services": "location",
+    "Residential Construction": "construction de logements",
+    "Resorts & Casinos": "centres de vacances et casinos",
+    "Restaurants": "restauration",
+    "Scientific & Technical Instruments": "instruments scientifiques et techniques",
+    "Security & Protection Services": "sécurité",
+    "Semiconductor Equipment & Materials": "équipements et matériaux pour semi-conducteurs",
+    "Semiconductors": "semi-conducteurs",
+    "Silver": "argent",
+    "Software - Application": "logiciels",
+    "Software - Infrastructure": "logiciels d'infrastructure",
+    "Solar": "solaire",
+    "Specialty Business Services": "services aux entreprises",
+    "Specialty Chemicals": "chimie de spécialité",
+    "Specialty Industrial Machinery": "machines industrielles spécialisées",
+    "Specialty Retail": "commerce spécialisé",
+    "Staffing & Employment Services": "intérim et ressources humaines",
+    "Steel": "acier",
+    "Telecom Services": "télécoms",
+    "Textile Manufacturing": "textile",
+    "Thermal Coal": "charbon",
+    "Tobacco": "tabac",
+    "Tools & Accessories": "outillage",
+    "Travel Services": "voyages",
+    "Uranium": "uranium",
+    "Utilities - Diversified": "services publics diversifiés",
+    "Utilities - Independent Power Producers": "producteurs d'électricité indépendants",
+    "Utilities - Regulated Electric": "électricité",
+    "Utilities - Regulated Gas": "gaz",
+    "Utilities - Regulated Water": "eau",
+    "Utilities - Renewable": "énergies renouvelables",
+    "Waste Management": "gestion des déchets",
+}
+
+def company_presentation(alert):
+    """Présentation courte en français de l'entreprise d'un titre alerté.
+    Construite avec la fiche de collecte (pays, secteur, activité, siège, site).
+    Retourne "Présentation non disponible." si aucun champ n'est renseigné."""
+    name = str(alert.get("name") or alert.get("ticker") or "").strip()
+    country = PAYS_FR.get(str(alert.get("country") or "").strip(), "")
+    sector = SECTEUR_FR.get(str(alert.get("sector") or "").strip(), "")
+    activity = ACTIVITE_FR.get(str(alert.get("industry") or "").strip(), "")
+    city = str(alert.get("city") or "").strip()
+    website = str(alert.get("website") or "").strip()
+    website = re.sub(r"^https?://(?:www\.)?", "", website).split("/", 1)[0].strip()
+    if not (country or sector or activity or city or website):
+        return "Présentation non disponible."
+    head = "société"
+    if country and sector:
+        head = f"société {country} du secteur {sector}"
+    elif country:
+        head = f"société {country}"
+    elif sector:
+        head = f"société du secteur {sector}"
+    if name:
+        first = f"{name} est une {head}"
+    else:
+        first = head[0].upper() + head[1:]
+    if activity:
+        first += f" ({activity})"
+    sentences = [first + "."]
+    if city:
+        sentences.append(f"Siège : {city}.")
+    if website:
+        sentences.append(f"Site : {website}.")
+    return " ".join(sentences)
+
 def format_alerts(alerts):
     lines = []
     for a in alerts:
@@ -2577,8 +2797,7 @@ def format_alerts(alerts):
         news_score = float(a.get("news_score", 0.0))
         news_label = "favorable" if news_score > 0.10 else ("défavorable" if news_score < -0.10 else "neutre")
         lines.append(f"Actualités : {news_label} ({a.get('news_articles', 0)} article(s), score {news_score:+.2f})")
-        desc = get_short_description(a['summary'])
-        lines.append(f"Description : {desc}")
+        lines.append(f"Présentation : {company_presentation(a)}")
         lines.append("")
     return "\n".join(lines).strip()
 
@@ -2604,8 +2823,7 @@ def format_drop_alerts(alerts):
         if a.get('p_win') is not None:
             lines.append(f"Chance d'atteindre la cible sur 1 an ({CFG.drop_horizon_sessions} séances, indicatif) : {a['p_win'] * 100:.1f}%")
         lines.append(f"RSI : {a.get('rsi', 0):.0f}")
-        desc = get_short_description(a.get('summary', ''))
-        lines.append(f"Description : {desc}")
+        lines.append(f"Présentation : {company_presentation(a)}")
         lines.append("")
     return "\n".join(lines).strip()
 
@@ -3231,6 +3449,9 @@ def run_scan(args):
             summary = info.get("longBusinessSummary") or ""
             scored.append({
                 "ticker": ticker, "name": name, "isin": isin, "summary": summary,
+                "country": info.get("country") or "", "sector": info.get("sector") or "",
+                "industry": info.get("industry") or "", "city": info.get("city") or "",
+                "website": info.get("website") or "",
                 "price": price, "max_entry": max_entry, "exit_price": exit_price,
                 "net_gain": net, "net_pct": net_pct, "rsi": ind["rsi"],
                 "target_pct": target_pct, "stop_pct": stop_pct,
@@ -3325,6 +3546,11 @@ def run_scan(args):
         if not extra_sources._valid_isin(d["isin"]):
             d["isin"] = resolve_isin_chain(d["ticker"], d["name"], drop_info)[0] or ""
         d["summary"] = drop_info.get("longBusinessSummary") or ""
+        d["country"] = drop_info.get("country") or ""
+        d["sector"] = drop_info.get("sector") or ""
+        d["industry"] = drop_info.get("industry") or ""
+        d["city"] = drop_info.get("city") or ""
+        d["website"] = drop_info.get("website") or ""
         d["isin_missing"] = not bool(d["isin"])
     if top_drops:
         drop_text = format_drop_alerts(top_drops)

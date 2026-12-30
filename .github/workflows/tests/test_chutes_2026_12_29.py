@@ -168,6 +168,8 @@ def test_drop_alert_message_contains_dates_and_figures():
                  exit_price=3.79, max_entry=3.35, net_gain=25.0, net_pct=10.0,
                  p_win=0.634, p_low=0.621,
                  summary="Stellantis est un constructeur automobile.", weak_history=False,
+                 country="Netherlands", sector="Consumer Cyclical", industry="Auto Manufacturers",
+                 city="Amsterdam", website="https://www.stellantis.com",
                  history_sessions=260, last_date="2026-11-17")
     text = bp.format_drop_alerts([alert])
     assert "Chute : Stellantis N.V." in text
@@ -176,6 +178,10 @@ def test_drop_alert_message_contains_dates_and_figures():
     assert "Plus haut de la fenêtre : 4.28" in text
     assert "Gain après taxe/impôt : 25.00 € (10.0%)" in text
     assert "Chance d'atteindre la cible sur 1 an (252 séances, indicatif) : 63.4%" in text
+    assert "RSI : 28" in text
+    assert ("Présentation : Stellantis N.V. est une société néerlandaise du secteur de la consommation cyclique "
+            "(constructeurs automobiles). Siège : Amsterdam. Site : stellantis.com.") in text
+    assert "Description" not in text
     without_isin = dict(alert, isin="")
     assert "Information manquante : ISIN" in bp.format_drop_alerts([without_isin])
 
@@ -189,6 +195,10 @@ def test_run_scan_alerts_drops_and_registers_followup():
     assert 'count("drop_below_net_gain")' in source
     assert 'drop_alerts.sort(key=lambda c: (c["p_win"], c.get("net_gain") or 0.0), reverse=True)' in source
     assert "top_drops = drop_alerts[:1]" in source
+    assert 'd["country"] = drop_info.get("country") or ""' in source
+    assert 'd["sector"] = drop_info.get("sector") or ""' in source
+    assert 'd["industry"] = drop_info.get("industry") or ""' in source
+    assert 'lines.append(f"Présentation : {company_presentation(a)}")' in source
     assert 'send_telegram(drop_text, subject=None)' in source
     assert '"strategie": "chute"' in source
     assert '"horizon": CFG.drop_horizon_sessions' in source

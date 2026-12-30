@@ -170,12 +170,43 @@ def test_drop_alert_uses_metadata_name_isin_and_description(monkeypatch, tmp_pat
                  price=22.6, atr_pct=3.0, rsi=25.0, target_pct=22.63, stop_pct=26.6,
                  exit_price=27.71, max_entry=22.83, p_win=0.60, p_low=0.58,
                  summary="DMG MORI fabrique des machines-outils.", weak_history=False,
+                 country="Germany", sector="Industrials", industry="Specialty Industrial Machinery",
+                 city="Bielefeld", website="https://www.dmgmori.com",
                  history_sessions=260, last_date="2026-12-28")
     text = bp.format_drop_alerts([alert])
     assert "Chute : DMG MORI AKTIENGESELLSCHAFT (DE0005878003)" in text
-    assert "Description : DMG MORI fabrique des machines-outils." in text
+    assert ("Présentation : DMG MORI AKTIENGESELLSCHAFT est une société allemande du secteur de l'industrie "
+            "(machines industrielles spécialisées). Siège : Bielefeld. Site : dmgmori.com.") in text
+    assert "Description" not in text
     assert "Information manquante" not in text
-    assert "Description non disponible" not in text
+    assert "Présentation non disponible" not in text
+
+
+def test_company_presentation_is_in_french_without_english_description():
+    # Règle 2026-12-30 : la description anglaise est remplacée par une présentation en français.
+    assert bp.company_presentation({"name": "Ramsay Générale de Santé SA", "country": "France",
+                                    "sector": "Healthcare", "industry": "Medical Care Facilities",
+                                    "city": "Saint-Ouen-sur-Seine", "website": "https://www.ramsaysante.fr"}) == (
+        "Ramsay Générale de Santé SA est une société française du secteur de la santé "
+        "(cliniques et établissements de soins). Siège : Saint-Ouen-sur-Seine. Site : ramsaysante.fr."
+    )
+    assert bp.company_presentation({"ticker": "X.PA"}) == "Présentation non disponible."
+    # Un ETP sans secteur ni pays ne montre aucun texte anglais.
+    assert bp.company_presentation({"ticker": "3NVD.AS", "name": "Leverage Shares 3x NVIDIA ETP Securities",
+                                    "summary": "Leverage Shares 3x NVIDIA ETP Securities seeks daily investment results"}) == "Présentation non disponible."
+    for alert in ({"name": "Test SA", "country": "Germany", "sector": "Technology"},
+                  {"name": "Banque SA", "country": "Italy", "sector": "Financial Services", "industry": "Banks - Regional"}):
+        text = bp.company_presentation(alert)
+        assert " est une société " in text
+        assert "secteur" in text
+    pepite = {"name": "Alpha SA", "isin": "FR0000000001", "ticker": "AAA.PA", "price": 10.0,
+              "max_entry": 10.1, "exit_price": 11.5, "stop_pct": 8.0, "net_gain": 25.0,
+              "net_pct": 10.0, "score": 70, "p_win": 0.65, "news_score": 0.0, "news_articles": 0,
+              "summary": "Alpha makes things.", "country": "France", "sector": "Industrials",
+              "industry": "Steel", "city": "Lyon", "website": "alpha.fr"}
+    msg = bp.format_alerts([pepite])
+    assert "Présentation : Alpha SA est une société française du secteur de l'industrie (acier). Siège : Lyon. Site : alpha.fr." in msg
+    assert "Description" not in msg
 
 
 def test_drop_scan_reads_collection_metadata_and_registry_for_identity():
@@ -184,4 +215,5 @@ def test_drop_scan_reads_collection_metadata_and_registry_for_identity():
     assert 'd["isin"] = resolve_isin_chain(d["ticker"], d["name"], drop_info)[0] or ""' in source
     assert 'd["name"] = drop_info.get("longName") or drop_info.get("shortName") or d["ticker"]' in source
     assert 'd["summary"] = drop_info.get("longBusinessSummary") or ""' in source
+    assert 'd["country"] = drop_info.get("country") or ""' in source
     assert 'figi_name, _figi_status = extra_sources.resolve_company_name_figi(symbol)' in (ROOT / "collect_market_data.py").read_text(encoding="utf-8")

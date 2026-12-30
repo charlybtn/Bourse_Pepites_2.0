@@ -1,6 +1,12 @@
 Notes de déploiement (état actuel)
 
 ---
+Note complémentaire (30/12/2026) — présentation de l'entreprise dans les alertes
+
+Demande de l'utilisateur : dans l'alerte Telegram de chute, tout ce qui suit le RSI est en anglais et ne sert pas. Remplacement de la ligne « Description : … » par « Présentation : … » en français, dans les alertes de chute et de pépite. `company_presentation(alert)` construit le texte hors ligne avec la fiche de collecte : pays, secteur, activité, siège et site (tables internes `PAYS_FR`, `SECTEUR_FR`, `ACTIVITE_FR`). `run_scan` transmet `country`, `sector`, `industry`, `city`, `website` aux alertes. Sans champ exploitable, la ligne affiche « Présentation non disponible. ». Aucun appel réseau, aucune dépendance, aucun seuil changé.
+Fichiers modifiés : agents_bourse.py, .github/workflows/tests/test_chutes_2026_12_29.py, .github/workflows/tests/test_infos_titres_2026_12_29.py, AGENTS.md, README.md, CHANGELOG.md, NOTES_CORRECTIONS.md.
+
+---
 Note complémentaire (30/12/2026) — chance de remontée des chutes
 
 Cause du problème signalé (alertes « Chute » toutes à 60,0 %) : `chute_probability` cherchait par dichotomie la plus forte cible dont la probabilité restait juste au-dessus de 60 %. La probabilité affichée était donc le seuil lui-même (3000 ou 3001 simulations sur 5000), avec des cibles différentes selon le titre.

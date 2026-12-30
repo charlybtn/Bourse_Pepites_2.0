@@ -105,6 +105,10 @@ Yahoo Finance reste prioritaire. Si l'ISIN manque dans le screener Yahoo, le pro
 
 Nom, ISIN et description d'un titre alerté viennent des données de collecte. `export_cumulative_cache` transmet l'identité des fiches de fondamentaux même plus anciennes que le cache de 3 h : sans cela, GIL.DE (DMG MORI) était alerté avec le ticker comme nom, sans ISIN ni description. Le scan Telegram est strictement hors ligne : Google n'est pas interrogeable au moment de l'alerte (pas d'API gratuite, blocage des robots). Toute recherche se fait donc à la collecte : Yahoo, Aandelenpagina (ISIN, description), liste officielle Euronext (ISIN), Twelve Data (ISIN), OpenFIGI (nom). Si une information reste introuvable après ces sources, l'alerte le signale par « ⚠️ Information manquante : ISIN ».
 
+### Présentation en français dans les alertes (2026-12-30)
+
+La description anglaise de Yahoo n'est plus affichée dans les alertes Telegram. La dernière ligne est une présentation courte en français, « Présentation : … », construite hors ligne avec la fiche de collecte : pays, secteur, activité, siège et site (`company_presentation`, tables internes `PAYS_FR`, `SECTEUR_FR`, `ACTIVITE_FR`). Exemple : « Ramsay Générale de Santé SA est une société française du secteur de la santé (cliniques et établissements de soins). Siège : Saint-Ouen-sur-Seine. Site : ramsaysante.fr. ». Sans champ exploitable (ETP, fiche vide) : « Présentation non disponible. ».
+
 Les titres rejetés par un filtre déterministe sont enregistrés dans `trash_memory`. TTL différencié par raison :
 
 - 7 jours : `prix_hors_plage`, `spread_trop_eleve`, `liquidite_sous_seuil`, `devise_inconnue`, `devise_non_eur` ;
