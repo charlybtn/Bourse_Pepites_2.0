@@ -1,42 +1,42 @@
 {
-  "run_at": "2026-12-30T03:33:29.827814+01:00",
-  "heure_paris": "2026-12-30T03:33:29.827822+01:00",
-  "duration_s": 25.69,
-  "n_candidates": 1588,
-  "n_histories": 1588,
-  "historiques_recus": 1588,
+  "run_at": "2026-12-30T06:06:51.287787+01:00",
+  "heure_paris": "2026-12-30T06:06:51.287792+01:00",
+  "duration_s": 12.46,
+  "n_candidates": 1496,
+  "n_histories": 1496,
+  "historiques_recus": 1496,
   "n_scored": 0,
   "n_alerts": 1,
-  "n_incomplete_processed": 164,
+  "n_incomplete_processed": 177,
   "stats": {
-    "below_probability_or_lower_bound": 1274,
-    "below_technical_score": 304,
-    "net_gain_feasible": 249,
+    "below_probability_or_lower_bound": 1197,
+    "below_technical_score": 289,
+    "net_gain_feasible": 233,
     "drop_detected": 6,
     "passed_probability": 10,
     "below_min_net_gain": 10,
-    "drop_spam_filtered": 4
+    "drop_spam_filtered": 5
   },
   "audit": {
     "funnel": {
       "history_stale": 0,
       "no_indicators": 0,
-      "below_technical_score": 304,
+      "below_technical_score": 289,
       "no_bootstrap": 0,
-      "below_probability_or_lower_bound": 1274,
+      "below_probability_or_lower_bound": 1197,
       "passed_probability": 10,
       "below_min_net_gain": 10,
       "spam_filtered": 0,
       "drop_detected": 6,
-      "drop_spam_filtered": 4,
+      "drop_spam_filtered": 5,
       "drop_below_probability": 0
     },
-    "analysed_with_indicators": 1588,
+    "analysed_with_indicators": 1496,
     "potential_net_gain_eur": {
       "min": 4.51,
-      "median": 13.05,
+      "median": 12.85,
       "max": 169.23,
-      "at_least_min_net_gain": 249,
+      "at_least_min_net_gain": 233,
       "min_net_gain_pct_required": 10.0
     },
     "chutes": {
@@ -157,6 +157,30 @@
       "weak_history": false
     },
     {
+      "ticker": "TW10.DE",
+      "score": 75,
+      "p_win": 0.5752,
+      "p_min": 0.5845,
+      "p_low": 0.5637,
+      "net_gain": null,
+      "min_net_gain_pct": 10.0,
+      "proximity": 0.984,
+      "reason": "probability",
+      "weak_history": false
+    },
+    {
+      "ticker": "0DXU.L",
+      "score": 70,
+      "p_win": 0.561,
+      "p_min": 0.5714,
+      "p_low": 0.5494,
+      "net_gain": null,
+      "min_net_gain_pct": 10.0,
+      "proximity": 0.982,
+      "reason": "probability",
+      "weak_history": true
+    },
+    {
       "ticker": "ALLFG.AS",
       "score": 60,
       "p_win": 0.579,
@@ -213,30 +237,6 @@
       "net_gain": null,
       "min_net_gain_pct": 10.0,
       "proximity": 0.973,
-      "reason": "probability",
-      "weak_history": false
-    },
-    {
-      "ticker": "EDGA.F",
-      "score": 70,
-      "p_win": 0.554,
-      "p_min": 0.57,
-      "p_low": 0.5424,
-      "net_gain": null,
-      "min_net_gain_pct": 10.0,
-      "proximity": 0.972,
-      "reason": "probability",
-      "weak_history": false
-    },
-    {
-      "ticker": "STR.VI",
-      "score": 75,
-      "p_win": 0.5562,
-      "p_min": 0.573,
-      "p_low": 0.5446,
-      "net_gain": null,
-      "min_net_gain_pct": 10.0,
-      "proximity": 0.971,
       "reason": "probability",
       "weak_history": false
     }
