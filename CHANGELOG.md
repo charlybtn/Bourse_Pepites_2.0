@@ -1,5 +1,14 @@
 # CHANGELOG — Bourse Pépites
 
+## [2026-12-30] — Analyse de la baisse dans l'alerte de chute (pourquoi la baisse, pourquoi un rebond, risques)
+
+- **Demande de l'utilisateur** : dans la présentation de l'entreprise, dire pourquoi le titre a autant chuté et pourquoi il pourrait remonter, avec un avis fiable et juste.
+- **Ajout** : nouvelle fonction `company_analysis(alert)` et trois lignes en français après « Présentation : … » dans `format_drop_alerts` : « Pourquoi la baisse : … », « Pourquoi ça pourrait remonter : … », « Risques : … ». Texte construit strictement hors ligne avec l'alerte (ampleur, durée, RSI, actualités) et la fiche fondamentale (`profitMargins`, `operatingMargins`, `returnOnEquity`, `debtToEquity`, `freeCashflow`, `revenueGrowth`, `earningsGrowth`, `currentRatio`, `targetMeanPrice`, `numberOfAnalystOpinions`, `recommendationKey`). Aucun appel réseau, aucune dépendance, aucun seuil changé.
+- **Justesse** : quand aucune actualité n'est disponible, la ligne dit que la cause exacte n'est pas dans les données hors ligne. Les points faibles (marge nette négative, dette élevée, liquidité tendue, tendance baissière sous la MM200) sont toujours affichés dans « Risques ». Le message finit par « la baisse peut continuer : le stop limite la perte, il ne l'empêche pas. Un avis n'est pas une garantie de gain. ». Aucun gain n'est promis.
+- **Données transmises** : `run_scan` ajoute `trend` aux candidates de chute et transmet la fiche fondamentale (`d["fundamentals"] = drop_info`) aux alertes de chute.
+- **Limite** : les alertes pépite gardent uniquement la présentation (pas de ligne d'analyse).
+- **Tests et documentation** : `.github/workflows/tests/test_chutes_2026_12_29.py`, AGENTS.md, README.md, NOTES_CORRECTIONS.md.
+
 ## [2026-12-30] — Présentation en français de l'entreprise dans les alertes
 
 - **Demande de l'utilisateur** : la description anglaise qui suivait le RSI dans l'alerte de chute était inutile. Elle est remplacée par une petite présentation de l'entreprise en français.

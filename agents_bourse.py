@@ -2776,6 +2776,148 @@ def company_presentation(alert):
         sentences.append(f"Site : {website}.")
     return " ".join(sentences)
 
+# Analyse d'une alerte de chute (règle 2026-12-30) : pourquoi le titre a baissé et
+# pourquoi il pourrait remonter, uniquement avec les données hors ligne (cours, RSI,
+# actualités, fiche fondamentale, avis d'analystes de la fiche). Aucun gain promis :
+# les points faibles sont affichés dans la ligne « Risques ».
+ANALYSTE_AVIS = {
+    "strong_buy": "achat fort",
+    "buy": "achat",
+    "hold": "conserver",
+    "underperform": "vente",
+    "sell": "vente forte",
+}
+
+def _analysis_number(info, *keys):
+    if not isinstance(info, dict):
+        return None
+    for key in keys:
+        try:
+            parsed = float(info.get(key))
+        except (TypeError, ValueError):
+            continue
+        if math.isfinite(parsed):
+            return parsed
+    return None
+
+def _analysis_percent(value):
+    if value is None:
+        return ""
+    return f"{value * 100:.1f}%"
+
+def _analysis_money(value):
+    if value is None:
+        return ""
+    sign = "-" if value < 0 else ""
+    amount = abs(value)
+    if amount >= 1e9:
+        return f"{sign}{amount / 1e9:.2f} Md€"
+    if amount >= 1e6:
+        return f"{sign}{amount / 1e6:.1f} M€"
+    return f"{sign}{amount:.0f} €"
+
+def company_analysis(alert):
+    """Analyse courte et prudente en français pour une alerte de chute.
+
+    Explique la baisse avec les faits mesurés (ampleur, durée, RSI, actualités) et
+    liste les arguments qui pourraient soutenir un rebond (trésorerie, marge
+    opérationnelle, croissance, avis d'analystes) puis les risques. Construite
+    strictement hors ligne avec l'alerte et sa fiche fondamentale. Ne promet
+    aucun gain."""
+    fund = alert.get("fundamentals") if isinstance(alert.get("fundamentals"), dict) else {}
+    lines = []
+    cause = []
+    change = _analysis_number(alert, "change_pct")
+    if change is not None:
+        part = f"le cours a perdu {abs(change):.1f}%"
+        window = _analysis_number(alert, "window_sessions")
+        if window:
+            part += f" en {int(window)} séances"
+        start = _analysis_number(alert, "start_price")
+        end = _analysis_number(alert, "end_price")
+        if start is not None and end is not None:
+            part += f" (de {start:.2f} € à {end:.2f} €)"
+        cause.append(part)
+    rsi = _analysis_number(alert, "rsi")
+    if rsi is not None and rsi <= 35:
+        cause.append(f"RSI à {rsi:.0f}, en zone de survente : la baisse a été rapide")
+    news_articles = int(_analysis_number(alert, "news_articles") or 0)
+    news_score = _analysis_number(alert, "news_score") or 0.0
+    if news_articles > 0 and news_score < -0.10:
+        cause.append(f"actualités défavorables ({news_articles} article(s), score {news_score:+.2f})")
+    elif news_articles == 0:
+        cause.append("la cause exacte n'est pas dans les données hors ligne (aucune actualité récente disponible)")
+    else:
+        cause.append("les actualités récentes ne donnent pas de cause claire")
+    if cause:
+        lines.append("Pourquoi la baisse : " + " ; ".join(cause) + ".")
+    margins = _analysis_number(fund, "profitMargins")
+    operating = _analysis_number(fund, "operatingMargins")
+    roe = _analysis_number(fund, "returnOnEquity")
+    debt = _analysis_number(fund, "debtToEquity")
+    cash = _analysis_number(fund, "freeCashflow")
+    revenue_growth = _analysis_number(fund, "revenueGrowth")
+    earnings_growth = _analysis_number(fund, "earningsGrowth", "earningsQuarterlyGrowth")
+    current_ratio = _analysis_number(fund, "currentRatio")
+    price = _analysis_number(alert, "price")
+    target_mean = _analysis_number(fund, "targetMeanPrice")
+    analysts = int(_analysis_number(fund, "numberOfAnalystOpinions") or 0)
+    strengths = []
+    if cash is not None and cash > 0:
+        strengths.append(f"trésorerie disponible positive ({_analysis_money(cash)})")
+    if operating is not None and operating > 0:
+        strengths.append(f"marge opérationnelle positive ({_analysis_percent(operating)})")
+    if margins is not None and margins > 0:
+        strengths.append(f"entreprise bénéficiaire (marge nette {_analysis_percent(margins)})")
+    if revenue_growth is not None and revenue_growth > 0:
+        strengths.append(f"chiffre d'affaires en hausse ({_analysis_percent(revenue_growth)})")
+    if earnings_growth is not None and earnings_growth > 0:
+        strengths.append(f"bénéfices en hausse ({_analysis_percent(earnings_growth)})")
+    if roe is not None and roe > 0:
+        strengths.append(f"rentabilité des capitaux positive ({_analysis_percent(roe)})")
+    if debt is not None and debt < 150:
+        strengths.append(f"endettement contenu (dette / capitaux propres {debt:.0f}%)")
+    if rsi is not None and rsi <= 35:
+        strengths.append(f"RSI bas ({rsi:.0f}) : le titre est très vendu, un rebond technique est possible")
+    if price and target_mean is not None and analysts >= 1 and target_mean > price:
+        strengths.append(f"objectif moyen des analystes à {target_mean:.2f} € ({analysts} avis), soit {(target_mean / price - 1) * 100:+.1f}% par rapport au cours")
+    advice = ANALYSTE_AVIS.get(str(fund.get("recommendationKey") or "").strip().lower(), "")
+    if advice:
+        count_text = f" ({analysts} analyste(s))" if analysts else ""
+        strengths.append(f"avis moyen des analystes : {advice}{count_text}")
+    if strengths:
+        lines.append("Pourquoi ça pourrait remonter : " + " ; ".join(strengths) + ".")
+    elif fund:
+        lines.append("Pourquoi ça pourrait remonter : aucun point fort net dans les données financières disponibles.")
+    else:
+        lines.append("Pourquoi ça pourrait remonter : données financières indisponibles hors ligne, seul le comportement du cours est mesuré.")
+    risks = []
+    if margins is not None and margins < 0:
+        risks.append(f"marge nette négative ({_analysis_percent(margins)})")
+    if roe is not None and roe < 0:
+        risks.append(f"rentabilité des capitaux négative ({_analysis_percent(roe)})")
+    if revenue_growth is not None and revenue_growth < 0:
+        risks.append(f"chiffre d'affaires en baisse ({_analysis_percent(revenue_growth)})")
+    if earnings_growth is not None and earnings_growth < 0:
+        risks.append(f"bénéfices en baisse ({_analysis_percent(earnings_growth)})")
+    if cash is not None and cash < 0:
+        risks.append(f"trésorerie disponible négative ({_analysis_money(cash)})")
+    if debt is not None and debt >= 150:
+        risks.append(f"endettement élevé (dette / capitaux propres {debt:.0f}%)")
+    if current_ratio is not None and current_ratio < 1:
+        risks.append(f"liquidité comptable tendue (ratio courant {current_ratio:.2f})")
+    if price and target_mean is not None and target_mean < price:
+        risks.append(f"objectif moyen des analystes sous le cours ({target_mean:.2f} €)")
+    if news_articles > 0 and news_score < -0.10:
+        risks.append("actualités défavorables")
+    if alert.get("trend") is False and not alert.get("weak_history"):
+        risks.append("cours sous sa moyenne mobile 200 jours (tendance de fond baissière)")
+    if not fund:
+        risks.append("données financières incomplètes")
+    risks.append("la baisse peut continuer : le stop limite la perte, il ne l'empêche pas")
+    lines.append("Risques : " + " ; ".join(risks) + ". Un avis n'est pas une garantie de gain.")
+    return "\n".join(lines)
+
 def format_alerts(alerts):
     lines = []
     for a in alerts:
@@ -2824,6 +2966,9 @@ def format_drop_alerts(alerts):
             lines.append(f"Chance d'atteindre la cible sur 1 an ({CFG.drop_horizon_sessions} séances, indicatif) : {a['p_win'] * 100:.1f}%")
         lines.append(f"RSI : {a.get('rsi', 0):.0f}")
         lines.append(f"Présentation : {company_presentation(a)}")
+        analysis = company_analysis(a)
+        if analysis:
+            lines.extend(analysis.split("\n"))
         lines.append("")
     return "\n".join(lines).strip()
 
@@ -3346,6 +3491,7 @@ def run_scan(args):
                     "price": ind["price"],
                     "atr_pct": ind["atr_pct"],
                     "rsi": ind["rsi"],
+                    "trend": bool(ind.get("trend", False)),
                     "target_pct": drop_target_pct,
                     "stop_pct": drop_stop_pct,
                     "exit_price": drop_exit_price,
@@ -3551,6 +3697,7 @@ def run_scan(args):
         d["industry"] = drop_info.get("industry") or ""
         d["city"] = drop_info.get("city") or ""
         d["website"] = drop_info.get("website") or ""
+        d["fundamentals"] = drop_info if isinstance(drop_info, dict) else {}
         d["isin_missing"] = not bool(d["isin"])
     if top_drops:
         drop_text = format_drop_alerts(top_drops)

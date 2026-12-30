@@ -1,6 +1,12 @@
 Notes de déploiement (état actuel)
 
 ---
+Note complémentaire (30/12/2026) — analyse de la baisse dans l'alerte de chute
+
+Demande de l'utilisateur : dans la présentation de l'entreprise, dire pourquoi le titre a autant chuté et pourquoi il pourrait remonter, pour donner envie d'acheter avec un avis fiable et juste. `company_analysis(alert)` ajoute après « Présentation : … » trois lignes en français : « Pourquoi la baisse : … » (baisse en % et en séances, cours de départ et d'arrivée, RSI en survente, actualités ; la cause exacte est dite absente des données hors ligne quand aucune actualité n'existe), « Pourquoi ça pourrait remonter : … » (trésorerie disponible, marge opérationnelle, bénéfice, croissance, ROE, endettement contenu, RSI bas, objectif moyen et avis moyen des analystes de la fiche Yahoo avec leur nombre) et « Risques : … » (marge nette ou ROE négatif, bénéfices en baisse, trésorerie négative, dette / capitaux propres ≥ 150 %, ratio courant < 1, actualités défavorables, cours sous la MM200 hors historique faible, puis « la baisse peut continuer : le stop limite la perte, il ne l'empêche pas. Un avis n'est pas une garantie de gain. »). `run_scan` ajoute `trend` aux candidates de chute et transmet `d["fundamentals"] = drop_info`. Aucun gain n'est promis, aucun appel réseau, aucune dépendance, aucun seuil changé. Les alertes pépite gardent uniquement la présentation.
+Fichiers modifiés : agents_bourse.py, .github/workflows/tests/test_chutes_2026_12_29.py, AGENTS.md, README.md, CHANGELOG.md, NOTES_CORRECTIONS.md.
+
+---
 Note complémentaire (30/12/2026) — présentation de l'entreprise dans les alertes
 
 Demande de l'utilisateur : dans l'alerte Telegram de chute, tout ce qui suit le RSI est en anglais et ne sert pas. Remplacement de la ligne « Description : … » par « Présentation : … » en français, dans les alertes de chute et de pépite. `company_presentation(alert)` construit le texte hors ligne avec la fiche de collecte : pays, secteur, activité, siège et site (tables internes `PAYS_FR`, `SECTEUR_FR`, `ACTIVITE_FR`). `run_scan` transmet `country`, `sector`, `industry`, `city`, `website` aux alertes. Sans champ exploitable, la ligne affiche « Présentation non disponible. ». Aucun appel réseau, aucune dépendance, aucun seuil changé.

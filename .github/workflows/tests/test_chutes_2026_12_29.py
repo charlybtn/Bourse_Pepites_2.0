@@ -182,8 +182,55 @@ def test_drop_alert_message_contains_dates_and_figures():
     assert ("Présentation : Stellantis N.V. est une société néerlandaise du secteur de la consommation cyclique "
             "(constructeurs automobiles). Siège : Amsterdam. Site : stellantis.com.") in text
     assert "Description" not in text
+    # Analyse en français : baisse mesurée, puis arguments et risques (données absentes ici).
+    assert "Pourquoi la baisse : le cours a perdu 22.5%" in text
+    assert "RSI à 28, en zone de survente" in text
+    assert "Pourquoi ça pourrait remonter : RSI bas (28) : le titre est très vendu, un rebond technique est possible." in text
+    assert "données financières incomplètes" in text
+    assert "Risques :" in text and "Un avis n'est pas une garantie de gain." in text
+    assert text.index("Présentation :") < text.index("Pourquoi la baisse :") < text.index("Risques :")
     without_isin = dict(alert, isin="")
     assert "Information manquante : ISIN" in bp.format_drop_alerts([without_isin])
+
+
+def test_company_analysis_explains_drop_upside_and_risks_without_promising():
+    # Cas réel GDS.PA (Ramsay) : marge nette négative et dette élevée, mais trésorerie
+    # positive, marge opérationnelle positive et objectif d'analystes au-dessus du cours.
+    alert = {
+        "ticker": "GDS.PA", "name": "Ramsay Générale de Santé SA", "price": 2.87,
+        "change_pct": -65.25, "window_sessions": 17, "start_price": 8.25, "end_price": 2.87,
+        "rsi": 29.0, "trend": False, "weak_history": False,
+        "news_score": 0.0, "news_articles": 0,
+        "fundamentals": {
+            "profitMargins": -0.00898, "operatingMargins": 0.03694, "returnOnEquity": -0.02267,
+            "debtToEquity": 348.78, "freeCashflow": 259350000, "revenueGrowth": 0.021,
+            "currentRatio": 0.78, "targetMeanPrice": 7.3, "numberOfAnalystOpinions": 2,
+            "recommendationKey": "strong_buy",
+        },
+    }
+    text = bp.company_analysis(alert)
+    assert "Pourquoi la baisse : le cours a perdu 65.2% en 17 séances (de 8.25 € à 2.87 €)" in text
+    assert "aucune actualité récente disponible" in text
+    assert "Pourquoi ça pourrait remonter : trésorerie disponible positive (259.4 M€)" in text
+    assert "marge opérationnelle positive (3.7%)" in text
+    assert "chiffre d'affaires en hausse (2.1%)" in text
+    assert "objectif moyen des analystes à 7.30 € (2 avis), soit +154.4% par rapport au cours" in text
+    assert "avis moyen des analystes : achat fort (2 analyste(s))" in text
+    assert "Risques : marge nette négative (-0.9%)" in text
+    assert "rentabilité des capitaux négative (-2.3%)" in text
+    assert "endettement élevé (dette / capitaux propres 349%)" in text
+    assert "liquidité comptable tendue (ratio courant 0.78)" in text
+    assert "cours sous sa moyenne mobile 200 jours (tendance de fond baissière)" in text
+    assert "la baisse peut continuer : le stop limite la perte, il ne l'empêche pas" in text
+    assert "Un avis n'est pas une garantie de gain." in text
+    assert "va remonter" not in text and "certain" not in text
+    # Historique faible : pas de moyenne mobile 200 jours, donc pas de risque de tendance lié à la MM200.
+    weak = dict(alert, weak_history=True)
+    assert "moyenne mobile 200 jours" not in bp.company_analysis(weak)
+    # Sans données financières : l'analyse le dit au lieu d'inventer des arguments.
+    empty = bp.company_analysis({"price": 10.0, "change_pct": -50.0, "window_sessions": 10, "rsi": 50.0})
+    assert "données financières indisponibles hors ligne" in empty
+    assert "données financières incomplètes" in empty
 
 
 def test_run_scan_alerts_drops_and_registers_followup():
@@ -198,7 +245,10 @@ def test_run_scan_alerts_drops_and_registers_followup():
     assert 'd["country"] = drop_info.get("country") or ""' in source
     assert 'd["sector"] = drop_info.get("sector") or ""' in source
     assert 'd["industry"] = drop_info.get("industry") or ""' in source
+    assert 'd["fundamentals"] = drop_info if isinstance(drop_info, dict) else {}' in source
+    assert '"trend": bool(ind.get("trend", False))' in source
     assert 'lines.append(f"Présentation : {company_presentation(a)}")' in source
+    assert 'analysis = company_analysis(a)' in source
     assert 'send_telegram(drop_text, subject=None)' in source
     assert '"strategie": "chute"' in source
     assert '"horizon": CFG.drop_horizon_sessions' in source
