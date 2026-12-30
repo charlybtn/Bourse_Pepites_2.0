@@ -1,6 +1,14 @@
 Notes de déploiement (état actuel)
 
 ---
+Note complémentaire (30/12/2026) — chance de remontée des chutes
+
+Cause du problème signalé (alertes « Chute » toutes à 60,0 %) : `chute_probability` cherchait par dichotomie la plus forte cible dont la probabilité restait juste au-dessus de 60 %. La probabilité affichée était donc le seuil lui-même (3000 ou 3001 simulations sur 5000), avec des cibles différentes selon le titre.
+Règle validée par l'utilisateur : pour les chutes, même exigence que le funnel pépite d'origine, soit 60 % de chance de gagner 10 % net après frais et impôts. La cible est fixe : hausse nécessaire pour un gain net de `MIN_NET_GAIN_PCT` (10 % du montant investi) après frais de courtage (0,35 % par transaction) et prélèvements (18,6 %), depuis le prix d'achat maximal (cours × 1,01), soit environ +14,2 % du cours (`drop_net_target_pct`). `chute_probability` calcule la probabilité réelle de l'atteindre avant le stop sur 252 séances. Le titre est retenu si `p_win` ≥ `CHUTE_PROBABILITE_CIBLE` (0,60) et si le gain net à la cible est ≥ 10 % (`drop_below_probability`, `drop_below_net_gain`). Une seule alerte de chute par run : tri par `p_win` décroissant, gain net en euros en cas d'égalité (comme les pépites). `format_drop_alerts` ajoute la ligne « Gain après taxe/impôt ».
+Rien ne change pour les autres exigences : baisse ≥ 50 % sur 30 séances (`CHUTE_MIN_PCT`, `CHUTE_FENETRE_SEANCES`), stop `max(0,8 %, 2 × ATR)`, horizon 252 séances, alerte unique, dossier d'exclusion, seuils du funnel pépite inchangés.
+Fichiers modifiés : agents_bourse.py, .github/workflows/tests/test_chutes_2026_12_29.py, AGENTS.md, README.md, CHANGELOG.md, NOTES_CORRECTIONS.md.
+
+---
 Note complémentaire (26/12/2026) — corrections de l'audit des runs #104–#106
 
 Corrections appliquées : compteur `seances` après l'heure d'alerte (clôture Paris 17:30) ; `suivi.json` corrompu sauvegardé en `.corrompu` avant relecture distante ; écritures locales atomiques ; `p_win: null` sans trajectoire sur le site (légende « trajectoire non calculée »), actions `memoire_alertes.json` fusionnées au chargement, plus de `onclick` inline, saisies validées ; dossier d'exclusion bloquant si `suivi.json` est illisible ; gain net vérifié au prix d'achat maximal (`prix × 1,01`) ; `_apply_shard_updates` transactionnel et bandes reprises dans `completed_bands` ; `merge_shards.py` échoue sur tout écart de comptage ; checkpoint WAL contrôlé dans `persist_history.save` ; pause des fondamentaux sans arrêter les historiques ; 404 Euronext non compté comme échec ; correspondance ISIN par nom seul soumise à une place confirmée ; validation JSON avant commit du scan ; `test-telegram.yml` borné ; test de reset isolé de `memoire_rejets_24h.json`.

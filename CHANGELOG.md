@@ -1,5 +1,15 @@
 # CHANGELOG — Bourse Pépites
 
+## [2026-12-30] — Chance de remontée des chutes : 60 % de chance de gagner 10 % net
+
+- **Cause** : `chute_probability` calibrait la cible par recherche binaire pour que la probabilité tombe juste au-dessus de 60 %. Les alertes affichaient donc toutes « 60.0% » (3000 ou 3001 simulations sur 5000), avec des cibles différentes selon le titre : le seuil n'était pas une probabilité réelle.
+- **Correction (règle explicite de l'utilisateur)** : comme le funnel pépite, la cible est maintenant fixe : la hausse nécessaire pour gagner **10 % net** (`MIN_NET_GAIN_PCT`) après frais de courtage (0,35 % par transaction) et prélèvements (18,6 %), depuis le prix d'achat maximal (cours × 1,01), soit environ +14,2 % du cours (`drop_net_target_pct`). `p_win` est la part réelle des simulations qui atteignent cette cible avant le stop sur 252 séances : elle varie selon le titre et le stop. Le titre est écarté si `p_win` < 60 % (`drop_below_probability`) ou si le gain net à la cible est < 10 % (`drop_below_net_gain`).
+- **Choix de l'alerte** : une seule alerte de chute par run ; comme pour les pépites, tri par `p_win` décroissant (chance de réussite prioritaire), puis par gain net en euros décroissant en cas d'égalité.
+- **Alerte Telegram** : `format_drop_alerts` affiche maintenant « Gain après taxe/impôt : … € (10.0%) » comme le message pépite ; la ligne « Chance d'atteindre la cible sur 1 an (252 séances, indicatif) » montre la probabilité réelle.
+- **Télémétrie** : `audit.chutes` ajoute `gain_net_min_pct` et `sous_gain_net` ; le funnel ajoute `drop_below_net_gain`.
+- **Inchangé** : seuils de détection (baisse ≥ 50 % sur 30 séances), stop `max(0,8 %, 2 × ATR)`, horizon 252 séances, dossier d'exclusion, alerte unique par run, seuils du funnel pépite (`MIN_NET_GAIN_PCT` 10.0, `MIN_WIN_PROBABILITY` 0.60, paliers, ATR, Monte-Carlo).
+- **Documentation et tests** : README.md, AGENTS.md, NOTES_CORRECTIONS.md et `.github/workflows/tests/test_chutes_2026_12_29.py`.
+
 ## [2026-12-29] — Informations des titres dans les alertes (GIL.DE)
 
 - **Cause du bug GIL.DE** : la fiche de fondamentaux de GIL.DE (nom DMG MORI AKTIENGESELLSCHAFT, description complète) existait en base mais datait du 23/12, plus vieille que le cache court de 3 h : `export_cumulative_cache` ne la transmettait plus dans `metadata.json`. L'alerte affichait donc le ticker, sans description. Et `resolve_isin` refusait la place `XETA` d'Aandelenpagina car elle était comparée à `XFRA`, donc pas d'ISIN.

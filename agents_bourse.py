@@ -1278,14 +1278,30 @@ def bootstrap_probability(h, target_pct, stop_pct, seed=SIM_SEED, news_score=0.0
     trials = CFG.simulations
     return {"p_win": wins / trials, "p_low": wilson_lower(wins, trials), "trials": trials, "wins": wins}
 
+def drop_net_target_pct(price):
+    """Hausse nécessaire pour un gain net de CFG.min_net_gain_pct après frais et prélèvements.
+
+    Le gain net est calculé depuis le prix d'achat maximal (cours × 1,01), le plus
+    défavorable, comme pour le funnel pépite : frais de courtage 0,35 % par transaction
+    et prélèvements de CFG.tax_rate (18,6 %). Par défaut : environ +14,2 % du cours.
+    """
+    if not math.isfinite(price) or price <= 0 or CFG.tax_rate >= 1:
+        return max(0.1, CFG.target_min_pct)
+    required = CFG.min_net_gain_pct / 100.0 + 1e-6
+    sell_over_entry = (1 + CFG.commission_rate) * (1 + required / (1 - CFG.tax_rate)) / (1 - CFG.commission_rate)
+    target_pct = (sell_over_entry * 1.01 - 1) * 100
+    return max(0.1, CFG.target_min_pct, target_pct)
+
 def chute_probability(h, stop_pct, target_prob=None, horizon=None, seed=SIM_SEED, news_score=0.0):
-    """Chance de remonter à la cible sur un an après une chute (cible calibrée).
+    """Chance d'atteindre la cible de gain net sur un an après une chute (probabilité réelle).
 
     Les rendements des 500 dernières séances sont recentrés (moyenne nulle) : la chute
-    passée n'est pas prolongée. La cible est la plus forte variation pour laquelle la
-    part des simulations qui l'atteignent avant le stop en `horizon` séances (252 par
-    défaut) reste au moins `target_prob` (0,60 par défaut). Si le stop est trop proche,
-    la cible minimale (CIBLE_MIN_PCT) est retournée avec une probabilité plus basse.
+    passée n'est pas prolongée. Comme pour le funnel pépite, la cible est fixe : la
+    hausse nécessaire pour gagner `MIN_NET_GAIN_PCT` (10 % par défaut) net après frais
+    de courtage et prélèvements, depuis le prix d'achat maximal (cours × 1,01).
+    La probabilité retournée est la part réelle des simulations qui atteignent cette
+    cible avant le stop en `horizon` séances (252 par défaut). `target_prob` reste le
+    seuil de référence (0,60 par défaut) : la cible n'est plus calibrée sur ce seuil.
     """
     target_prob = CFG.drop_win_probability if target_prob is None else float(target_prob)
     target_prob = min(0.99, max(0.01, target_prob))
@@ -1296,6 +1312,7 @@ def chute_probability(h, stop_pct, target_prob=None, horizon=None, seed=SIM_SEED
     returns = np.log(h.Close / h.Close.shift(1)).dropna().to_numpy(dtype=float)
     if len(returns) < 150:
         return None
+    target_pct = drop_net_target_pct(float(h.Close.iloc[-1]))
     returns = returns - returns.mean()
     news_daily_drift = max(-0.0008, min(0.0008, float(news_score) * 0.0008))
     if news_daily_drift:
@@ -1308,41 +1325,17 @@ def chute_probability(h, stop_pct, target_prob=None, horizon=None, seed=SIM_SEED
     sampled = returns[starts[:, :, None] + np.arange(bs)[None, None, :]]
     paths = sampled.reshape(CFG.simulations, -1)[:, :horizon]
     cumulative = np.cumsum(paths, axis=1)
+    target_level = math.log1p(max(0.0, target_pct) / 100)
     stop_level = math.log1p(-min(stop_pct, 99.9) / 100)
+    hit_target = cumulative >= target_level
     hit_stop = cumulative <= stop_level
+    first_target = np.where(hit_target.any(axis=1), hit_target.argmax(axis=1), horizon + 1)
     first_stop = np.where(hit_stop.any(axis=1), hit_stop.argmax(axis=1), horizon + 1)
+    wins = int(np.count_nonzero(first_target < first_stop))
     trials = CFG.simulations
-
-    def proba(target_pct):
-        hit_target = cumulative >= math.log1p(max(0.0, target_pct) / 100)
-        first_target = np.where(hit_target.any(axis=1), hit_target.argmax(axis=1), horizon + 1)
-        wins = int(np.count_nonzero(first_target < first_stop))
-        return wins / trials, wins
-
-    def result(target_pct, p_win, wins):
-        return {"target_pct": float(target_pct), "p_win": float(p_win), "p_low": wilson_lower(wins, trials),
-                "trials": trials, "wins": wins, "horizon": horizon, "target_prob": target_prob}
-
-    low = max(0.1, CFG.target_min_pct)
-    high = 100.0
-    p_low, wins_low = proba(low)
-    if p_low < target_prob:
-        return result(low, p_low, wins_low)
-    p_high, wins_high = proba(high)
-    if p_high >= target_prob:
-        return result(high, p_high, wins_high)
-    best = (low, p_low, wins_low)
-    lo, hi = low, high
-    for _ in range(40):
-        mid = (lo + hi) / 2
-        p_mid, wins_mid = proba(mid)
-        if p_mid >= target_prob:
-            lo, best = mid, (mid, p_mid, wins_mid)
-        else:
-            hi = mid
-        if hi - lo < 0.05:
-            break
-    return result(*best)
+    p_win = wins / trials
+    return {"target_pct": float(target_pct), "p_win": float(p_win), "p_low": wilson_lower(wins, trials),
+            "trials": trials, "wins": wins, "horizon": horizon, "target_prob": target_prob}
 
 def _list_band_eod(low, high):
     """Deuxième requête sur la bande, sans le filtre intradayprice : filtre sur eodprice puis tri local.
@@ -2606,6 +2599,8 @@ def format_drop_alerts(alerts):
         if a.get('exit_price') is not None:
             stop_price = a['price'] * (1 - a['stop_pct'] / 100)
             lines.append(f"Prix d'entrée : {a['price']:.2f} € | Prix max d'entrée : {a['max_entry']:.2f} € | Sortie à : {a['exit_price']:.2f} € | Stop : {stop_price:.2f} € (-{a['stop_pct']:.1f}%)")
+        if a.get('net_gain') is not None:
+            lines.append(f"Gain après taxe/impôt : {a['net_gain']:.2f} € ({a['net_pct']:.1f}%)")
         if a.get('p_win') is not None:
             lines.append(f"Chance d'atteindre la cible sur 1 an ({CFG.drop_horizon_sessions} séances, indicatif) : {a['p_win'] * 100:.1f}%")
         lines.append(f"RSI : {a.get('rsi', 0):.0f}")
@@ -3126,6 +3121,8 @@ def run_scan(args):
                 drop_boot = chute_probability(h, drop_stop_pct, seed=SIM_SEED, news_score=drop_news["score"])
                 if drop_boot:
                     drop_target_pct = drop_boot["target_pct"]
+                drop_exit_price = ind["price"] * (1 + drop_target_pct / 100)
+                drop_net, drop_net_pct = net_gain(ind["price"] * 1.01, drop_exit_price, quantity_for(ind["price"]))
                 drop_candidates.append({
                     "ticker": ticker,
                     "price": ind["price"],
@@ -3133,8 +3130,10 @@ def run_scan(args):
                     "rsi": ind["rsi"],
                     "target_pct": drop_target_pct,
                     "stop_pct": drop_stop_pct,
-                    "exit_price": ind["price"] * (1 + drop_target_pct / 100),
+                    "exit_price": drop_exit_price,
                     "max_entry": ind["price"] * 1.01,
+                    "net_gain": drop_net,
+                    "net_pct": drop_net_pct,
                     "p_win": drop_boot["p_win"] if drop_boot else None,
                     "p_low": drop_boot["p_low"] if drop_boot else None,
                     "news_score": drop_news["score"],
@@ -3296,6 +3295,8 @@ def run_scan(args):
     else:
         LOG.info("Aucune alerte retenue sur ce run.")
     # Chutes de prix : alerte dédiée, indépendante du score technique (une seule par run).
+    # Même exigence que le funnel pépite : chance ≥ 60 % de gagner 10 % net après frais et
+    # prélèvements (cible fixe), puis priorité à la chance de réussite, gain net en départage.
     drop_candidates.sort(key=lambda c: c["change_pct"])
     drop_alerts = []
     if folder is not None:
@@ -3308,7 +3309,11 @@ def run_scan(args):
             if c.get("p_win") is None or c["p_win"] < CFG.drop_win_probability - 1e-9:
                 count("drop_below_probability")
                 continue
+            if c.get("net_pct") is None or not math.isfinite(c["net_pct"]) or c["net_pct"] < CFG.min_net_gain_pct - 1e-9:
+                count("drop_below_net_gain")
+                continue
             drop_alerts.append(c)
+    drop_alerts.sort(key=lambda c: (c["p_win"], c.get("net_gain") or 0.0), reverse=True)
     top_drops = drop_alerts[:1]
     for d in top_drops:
         try:
@@ -3377,7 +3382,7 @@ def run_scan(args):
         })
     alert_count = len(top_alerts) + len(top_drops)
     audit = {
-        "funnel": {key: int(STATS.get(key, 0)) for key in ("history_stale", "no_indicators", "below_technical_score", "no_bootstrap", "below_probability_or_lower_bound", "passed_probability", "below_min_net_gain", "spam_filtered", "drop_detected", "drop_spam_filtered", "drop_below_probability")},
+        "funnel": {key: int(STATS.get(key, 0)) for key in ("history_stale", "no_indicators", "below_technical_score", "no_bootstrap", "below_probability_or_lower_bound", "passed_probability", "below_min_net_gain", "spam_filtered", "drop_detected", "drop_spam_filtered", "drop_below_probability", "drop_below_net_gain")},
         "analysed_with_indicators": len(gains_sorted),
         "potential_net_gain_eur": {
             "min": round(gains_sorted[0], 2) if gains_sorted else None,
@@ -3391,8 +3396,10 @@ def run_scan(args):
             "baisse_min_pct": CFG.drop_min_pct,
             "horizon_seances": CFG.drop_horizon_sessions,
             "probabilite_cible": CFG.drop_win_probability,
+            "gain_net_min_pct": CFG.min_net_gain_pct,
             "detectees": int(STATS.get("drop_detected", 0)),
             "sous_probabilite": int(STATS.get("drop_below_probability", 0)),
+            "sous_gain_net": int(STATS.get("drop_below_net_gain", 0)),
             "envoyees": len(top_drops),
             "top": drops_public,
         },

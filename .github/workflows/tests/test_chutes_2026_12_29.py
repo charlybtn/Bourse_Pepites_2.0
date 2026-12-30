@@ -111,24 +111,34 @@ def test_threshold_and_window_are_configurable():
     assert bp.detect_drop(h, window=10, min_pct=11.0) is None
 
 
-def test_chute_probability_calibrates_target_to_sixty_percent_over_one_year():
+def test_drop_target_requires_ten_percent_net_after_tax_and_fees():
+    # Règle 2026-12-30 : même exigence que le funnel pépite (10 % net après frais et impôts).
+    target_pct = bp.drop_net_target_pct(10.0)
+    price = 10.0
+    net, net_pct = bp.net_gain(price * 1.01, price * (1 + target_pct / 100), bp.quantity_for(price))
+    assert net > 0
+    assert abs(net_pct - bp.CFG.min_net_gain_pct) < 0.01
+    assert 13.0 < target_pct < 15.0
+
+
+def test_chute_probability_gives_the_real_probability_of_ten_percent_net():
     h = frame(walk(seed=11, drift=-0.002, vol=0.02))
     res = bp.chute_probability(h, stop_pct=10.0)
     assert res is not None
     assert res["horizon"] == 252
     assert res["target_prob"] == 0.60
-    assert abs(res["p_win"] - 0.60) < 0.01
-    assert res["target_pct"] > bp.CFG.target_min_pct
-    assert res["target_pct"] < 100.0
+    assert res["target_pct"] == bp.drop_net_target_pct(float(h["Close"].iloc[-1]))
+    assert res["p_win"] == res["wins"] / res["trials"]
+    assert res["p_win"] < 0.60  # probabilité réelle, plus un affichage forcé à 60,0 %
 
 
-def test_higher_probability_target_means_lower_target_price():
+def test_chute_probability_varies_with_the_stop_for_the_same_fixed_target():
     h = frame(walk(seed=11, drift=0.0, vol=0.02))
-    r50 = bp.chute_probability(h, stop_pct=12.0, target_prob=0.50)
-    r60 = bp.chute_probability(h, stop_pct=12.0, target_prob=0.60)
-    r70 = bp.chute_probability(h, stop_pct=12.0, target_prob=0.70)
-    assert r50["target_pct"] > r60["target_pct"] > r70["target_pct"]
-    assert abs(r60["p_win"] - 0.60) < 0.01
+    tight = bp.chute_probability(h, stop_pct=5.0)
+    wide = bp.chute_probability(h, stop_pct=25.0)
+    assert tight["target_pct"] == wide["target_pct"]
+    assert tight["p_win"] < wide["p_win"]
+    assert tight["p_win"] != wide["p_win"]
 
 
 def test_chute_probability_does_not_extend_the_past_trend():
@@ -146,7 +156,7 @@ def test_chute_probability_below_sixty_percent_when_stop_is_too_close():
     h = frame(walk(seed=11, drift=0.0, vol=0.02))
     res = bp.chute_probability(h, stop_pct=0.8)
     assert res is not None
-    assert res["target_pct"] == max(0.1, bp.CFG.target_min_pct)
+    assert res["target_pct"] == bp.drop_net_target_pct(float(h["Close"].iloc[-1]))
     assert res["p_win"] < 0.60
 
 
@@ -154,8 +164,9 @@ def test_drop_alert_message_contains_dates_and_figures():
     h = history_with_tail(PARIS_CLOSES, PARIS_DATES)
     drop = bp.detect_drop(h, min_pct=20.0)
     alert = dict(drop, ticker="STLAP.PA", name="Stellantis N.V.", isin="NL00150001Q9",
-                 price=3.32, atr_pct=3.0, rsi=28.0, target_pct=9.0, stop_pct=6.0,
-                 exit_price=3.62, max_entry=3.35, p_win=0.60, p_low=0.587,
+                 price=3.32, atr_pct=3.0, rsi=28.0, target_pct=14.2, stop_pct=6.0,
+                 exit_price=3.79, max_entry=3.35, net_gain=25.0, net_pct=10.0,
+                 p_win=0.634, p_low=0.621,
                  summary="Stellantis est un constructeur automobile.", weak_history=False,
                  history_sessions=260, last_date="2026-11-17")
     text = bp.format_drop_alerts([alert])
@@ -163,7 +174,8 @@ def test_drop_alert_message_contains_dates_and_figures():
     assert "2026-10-28" in text and "2026-11-17" in text
     assert "-22.5%" in text
     assert "Plus haut de la fenêtre : 4.28" in text
-    assert "Chance d'atteindre la cible sur 1 an (252 séances, indicatif) : 60.0%" in text
+    assert "Gain après taxe/impôt : 25.00 € (10.0%)" in text
+    assert "Chance d'atteindre la cible sur 1 an (252 séances, indicatif) : 63.4%" in text
     without_isin = dict(alert, isin="")
     assert "Information manquante : ISIN" in bp.format_drop_alerts([without_isin])
 
@@ -172,7 +184,10 @@ def test_run_scan_alerts_drops_and_registers_followup():
     source = (ROOT / "agents_bourse.py").read_text(encoding="utf-8")
     assert "drop = detect_drop(h)" in source
     assert "drop_boot = chute_probability(h, drop_stop_pct" in source
+    assert "drop_net_target_pct" in source
     assert 'count("drop_below_probability")' in source
+    assert 'count("drop_below_net_gain")' in source
+    assert 'drop_alerts.sort(key=lambda c: (c["p_win"], c.get("net_gain") or 0.0), reverse=True)' in source
     assert "top_drops = drop_alerts[:1]" in source
     assert 'send_telegram(drop_text, subject=None)' in source
     assert '"strategie": "chute"' in source
