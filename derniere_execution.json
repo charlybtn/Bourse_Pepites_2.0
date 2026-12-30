@@ -1,17 +1,17 @@
 {
-  "run_at": "2026-12-30T15:07:08.472299+01:00",
-  "heure_paris": "2026-12-30T15:07:08.472307+01:00",
-  "duration_s": 17.58,
-  "n_candidates": 1618,
-  "n_histories": 1618,
-  "historiques_recus": 1618,
+  "run_at": "2026-12-30T18:17:39.682937+01:00",
+  "heure_paris": "2026-12-30T18:17:39.682946+01:00",
+  "duration_s": 23.79,
+  "n_candidates": 1604,
+  "n_histories": 1604,
+  "historiques_recus": 1604,
   "n_scored": 0,
   "n_alerts": 0,
-  "n_incomplete_processed": 155,
+  "n_incomplete_processed": 150,
   "stats": {
-    "below_probability_or_lower_bound": 1311,
-    "below_technical_score": 296,
-    "net_gain_feasible": 205,
+    "below_probability_or_lower_bound": 1301,
+    "below_technical_score": 292,
+    "net_gain_feasible": 200,
     "drop_detected": 4,
     "passed_probability": 11,
     "below_min_net_gain": 11,
@@ -21,9 +21,9 @@
     "funnel": {
       "history_stale": 0,
       "no_indicators": 0,
-      "below_technical_score": 296,
+      "below_technical_score": 292,
       "no_bootstrap": 0,
-      "below_probability_or_lower_bound": 1311,
+      "below_probability_or_lower_bound": 1301,
       "passed_probability": 11,
       "below_min_net_gain": 11,
       "spam_filtered": 0,
@@ -32,12 +32,12 @@
       "drop_below_probability": 0,
       "drop_below_net_gain": 0
     },
-    "analysed_with_indicators": 1618,
+    "analysed_with_indicators": 1604,
     "potential_net_gain_eur": {
       "min": 4.42,
-      "median": 12.66,
+      "median": 12.65,
       "max": 156.56,
-      "at_least_min_net_gain": 205,
+      "at_least_min_net_gain": 200,
       "min_net_gain_pct_required": 10.0
     },
     "chutes": {
@@ -88,12 +88,12 @@
           "ticker": "GIL.DE",
           "nom": "DMG MORI AKTIENGESELLSCHAFT",
           "debut": "2026-12-01",
-          "fin": "2026-12-28",
+          "fin": "2026-12-29",
           "prix_debut": 47.7,
-          "prix_fin": 22.6,
-          "baisse_pct": -52.62,
+          "prix_fin": 23.6,
+          "baisse_pct": -50.52,
           "plus_haut": 47.7,
-          "recul_plus_haut_pct": -52.62
+          "recul_plus_haut_pct": -50.52
         }
       ]
     }
