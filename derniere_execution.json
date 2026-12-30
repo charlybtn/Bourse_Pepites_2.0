@@ -1,13 +1,13 @@
 {
-  "run_at": "2026-12-30T23:17:23.408053+01:00",
-  "heure_paris": "2026-12-30T23:17:23.408061+01:00",
-  "duration_s": 20.81,
+  "run_at": "2026-12-31T00:07:20.508017+01:00",
+  "heure_paris": "2026-12-31T00:07:20.508026+01:00",
+  "duration_s": 19.66,
   "n_candidates": 1577,
   "n_histories": 1577,
   "historiques_recus": 1577,
   "n_scored": 0,
-  "n_alerts": 1,
-  "n_incomplete_processed": 148,
+  "n_alerts": 0,
+  "n_incomplete_processed": 150,
   "stats": {
     "below_probability_or_lower_bound": 1282,
     "below_technical_score": 284,
@@ -15,7 +15,7 @@
     "drop_detected": 4,
     "passed_probability": 11,
     "below_min_net_gain": 11,
-    "drop_spam_filtered": 2,
+    "drop_spam_filtered": 3,
     "drop_below_probability": 1
   },
   "audit": {
@@ -29,7 +29,8 @@
       "below_min_net_gain": 11,
       "spam_filtered": 0,
       "drop_detected": 4,
-      "drop_spam_filtered": 2,
+      "drop_spam_filtered": 3,
+      "drop_non_company_filtered": 0,
       "drop_below_probability": 1,
       "drop_below_net_gain": 0
     },
@@ -48,9 +49,10 @@
       "probabilite_cible": 0.6,
       "gain_net_min_pct": 10.0,
       "detectees": 4,
+      "produits_exclus": 0,
       "sous_probabilite": 1,
       "sous_gain_net": 0,
-      "envoyees": 1,
+      "envoyees": 0,
       "top": [
         {
           "ticker": "GDS.PA",
