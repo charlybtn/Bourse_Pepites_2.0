@@ -278,6 +278,43 @@ def test_run_scan_alerts_drops_and_registers_followup():
     assert 'write_telemetry(attempted_total, histories_total, len(scored), alert_count, top_alerts' in source
 
 
+def test_drop_alert_excludes_leveraged_products_and_non_companies():
+    # Règle 2026-12-30 (cas réel 3NVD.AS) : seules les entreprises sont alertées.
+    # Yahoo classe les ETP en quoteType EQUITY : le nom sert aussi à les reconnaître.
+    leverage = {"quoteType": "EQUITY", "typeDisp": "Equity",
+                "longName": "Leverage Shares 3x NVIDIA ETP Securities",
+                "shortName": "Leverage Shares 3x NVIDIA ETP S"}
+    assert bp.is_company_security(leverage) is False
+    for name in ("Xtrackers Physical Gold ETC",
+                 "21shares Bitcoin ETP",
+                 "Amundi MSCI World UCITS ETF",
+                 "WisdomTree WTI Crude Oil 2x Daily Leveraged",
+                 "Leverage Shares 5x Long Nasdaq 100 ETP Securities",
+                 "VanEck Bitcoin ETN",
+                 "BNP Paribas Call Warrant"):
+        assert bp.is_company_security({"quoteType": "EQUITY", "longName": name}) is False
+    # Sociétés réelles : autorisées.
+    ramsay = {"quoteType": "EQUITY", "longName": "Ramsay Générale de Santé SA",
+              "shortName": "RAMSAY GENERALE DE SANTE", "sector": "Healthcare",
+              "industry": "Medical Care Facilities"}
+    assert bp.is_company_security(ramsay) is True
+    assert bp.is_company_security({"longName": "DMG MORI AKTIENGESELLSCHAFT",
+                                   "shortName": "DMG MORI AG I", "sector": "Industrials",
+                                   "industry": "Specialty Industrial Machinery"}) is True
+    # Type de produit explicite : refusé même sans mot-clé dans le nom.
+    assert bp.is_company_security({"quoteType": "ETF", "longName": "Produit X"}) is False
+    # Fiche vide : pas d'indice de produit, le titre reste autorisé (cas 21ON.DE).
+    assert bp.is_company_security({}) is True
+    assert bp.is_company_security(None) is True
+    source = (ROOT / "agents_bourse.py").read_text(encoding="utf-8")
+    assert 'if not is_company_security(drop_company_info):' in source
+    assert 'count("drop_non_company_filtered")' in source
+    # Le filtre s'applique avant les seuils de chance et de gain net, qui ne changent pas.
+    assert source.index("is_company_security(drop_company_info)") < source.index('count("drop_below_probability")')
+    assert bp.CFG.drop_win_probability == 0.60
+    assert bp.CFG.min_net_gain_pct == 10.0
+
+
 def test_dashboard_displays_detected_drops():
     source = (ROOT / "index.html").read_text(encoding="utf-8")
     assert 'id="chutes"' in source

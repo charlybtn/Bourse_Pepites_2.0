@@ -2797,6 +2797,42 @@ ACTIVITE_FR = {
     "Waste Management": "gestion des déchets",
 }
 
+# Filtre « entreprise seulement » de l'alerte de chute (règle 2026-12-30, cas 3NVD.AS) :
+# les produits à effet de levier et les trackers (ETP, ETC, ETN, ETF, warrants, etc.)
+# ne sont pas des entreprises et ne doivent jamais être alertés. Yahoo classe ces
+# produits en quoteType EQUITY : la détection repose donc aussi sur le nom.
+PRODUIT_NON_ENTREPRISE_RE = re.compile(
+    r"\b(?:ETP|ETC|ETN|ETF|UCITS|WARRANT|LEVERAGED|OPEN\s+END)\b"
+    r"|LEVERAGE\s+SHARES|INCOME\s*SHARES|21SHARES|XTRACKERS|\bISHARES\b|VANECK"
+    r"|COINSHARES|BITWISE|WISDOMTREE|DDA\s+PHYSICAL|NXTASSETS"
+    r"|\b\d+(?:[.,]\d+)?\s?X\s+(?:LONG|SHORT|DAILY|LEVERAGED)\b"
+    r"|\bX\s+(?:LONG|SHORT)\b|\bDAILY\s+(?:LEVERAGED|SHORT|LONG)\b",
+    re.IGNORECASE,
+)
+TYPES_NON_ENTREPRISE = {
+    "ETF", "MUTUALFUND", "MONEYMARKET", "INDEX", "CURRENCY", "CRYPTOCURRENCY",
+    "FUTURE", "OPTION", "WARRANT", "ETP", "ETC", "ETN", "STRUCTURED",
+}
+
+def is_company_security(info):
+    """Vrai si la fiche de collecte décrit une entreprise (et non un produit à effet
+    de levier, un tracker ou un autre produit coté). Retourne Faux si le type est un
+    produit ou si le nom contient un mot-clé de produit (ETP, ETF, 3x, Leverage
+    Shares...). Une fiche vide ou absente n'est pas un indice de produit : le titre
+    reste autorisé (cas 21ON.DE). Aucun appel réseau."""
+    if not isinstance(info, dict):
+        return True
+    quote_type = str(info.get("quoteType") or "").strip().upper()
+    if quote_type and (quote_type != "EQUITY" or quote_type in TYPES_NON_ENTREPRISE):
+        return False
+    type_disp = str(info.get("typeDisp") or "").strip().upper()
+    if type_disp in TYPES_NON_ENTREPRISE:
+        return False
+    name = " ".join(str(info.get(k) or "") for k in ("longName", "shortName")).strip()
+    if name and PRODUIT_NON_ENTREPRISE_RE.search(name):
+        return False
+    return True
+
 def company_presentation(alert):
     """Présentation courte en français de l'entreprise d'un titre alerté.
     Construite avec la fiche de collecte (pays, secteur, activité, siège, site).
@@ -3736,6 +3772,13 @@ def run_scan(args):
             if c["ticker"].upper() in folder:
                 count("drop_spam_filtered")
                 continue
+            try:
+                drop_company_info = get_fundamental_info(c["ticker"])
+            except Exception:
+                drop_company_info = {}
+            if not is_company_security(drop_company_info):
+                count("drop_non_company_filtered")
+                continue
             if any(c["ticker"] == a["ticker"] for a in top_alerts):
                 continue
             if c.get("p_win") is None or c["p_win"] < CFG.drop_win_probability - 1e-9:
@@ -3820,7 +3863,7 @@ def run_scan(args):
         })
     alert_count = len(top_alerts) + len(top_drops)
     audit = {
-        "funnel": {key: int(STATS.get(key, 0)) for key in ("history_stale", "no_indicators", "below_technical_score", "no_bootstrap", "below_probability_or_lower_bound", "passed_probability", "below_min_net_gain", "spam_filtered", "drop_detected", "drop_spam_filtered", "drop_below_probability", "drop_below_net_gain")},
+        "funnel": {key: int(STATS.get(key, 0)) for key in ("history_stale", "no_indicators", "below_technical_score", "no_bootstrap", "below_probability_or_lower_bound", "passed_probability", "below_min_net_gain", "spam_filtered", "drop_detected", "drop_spam_filtered", "drop_non_company_filtered", "drop_below_probability", "drop_below_net_gain")},
         "analysed_with_indicators": len(gains_sorted),
         "potential_net_gain_eur": {
             "min": round(gains_sorted[0], 2) if gains_sorted else None,
@@ -3836,6 +3879,7 @@ def run_scan(args):
             "probabilite_cible": CFG.drop_win_probability,
             "gain_net_min_pct": CFG.min_net_gain_pct,
             "detectees": int(STATS.get("drop_detected", 0)),
+            "produits_exclus": int(STATS.get("drop_non_company_filtered", 0)),
             "sous_probabilite": int(STATS.get("drop_below_probability", 0)),
             "sous_gain_net": int(STATS.get("drop_below_net_gain", 0)),
             "envoyees": len(top_drops),

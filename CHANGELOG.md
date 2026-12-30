@@ -1,5 +1,13 @@
 # CHANGELOG — Bourse Pépites
 
+## [2026-12-30] — Alertes de chute : entreprises seulement (produits à effet de levier exclus)
+
+- **Demande de l'utilisateur** : exclure de l'alerte de chute les produits à effet de levier comme 3NVD.AS ; seules les entreprises doivent être alertées.
+- **Ajout** : `is_company_security(info)` écarte les ETP, ETC, ETN, ETF, UCITS, warrants et produits à effet de levier (`PRODUIT_NON_ENTREPRISE_RE` sur `longName`/`shortName`, `quoteType` et `typeDisp` via `TYPES_NON_ENTREPRISE`). Yahoo classe 3NVD.AS en `quoteType EQUITY` : le nom est donc examiné aussi. Une fiche vide ou absente n'est pas un indice de produit et reste autorisée.
+- **Effet** : un produit écarté ne passe plus dans `run_scan` avant les seuils ; compteur `drop_non_company_filtered` (audit `audit.chutes.produits_exclus`).
+- **Inchangé** : baisse ≥ 50 % sur 30 séances, chance ≥ 60 % sur 252 séances, gain net ≥ 10 %, une alerte par run, tri par `p_win`, dossier d'exclusion, funnel pépite. Aucun appel réseau, aucune dépendance.
+- **Tests et documentation** : `.github/workflows/tests/test_chutes_2026_12_29.py`, AGENTS.md, README.md, NOTES_CORRECTIONS.md.
+
 ## [2026-12-30] — Chance de réussite sur 1 mois, 6 mois et 1 an dans l'alerte de chute
 
 - **Demande de l'utilisateur** : donner un pourcentage de réussite sur 1 an, mais aussi sur 1 mois et 6 mois.
