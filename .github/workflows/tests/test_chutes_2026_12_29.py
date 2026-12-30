@@ -152,6 +152,20 @@ def test_chute_probability_does_not_extend_the_past_trend():
     assert abs(r_up["p_win"] - r_down["p_win"]) < 1e-9
 
 
+def test_chute_probability_horizons_one_month_six_months_one_year():
+    h = frame(walk(seed=11, drift=0.0, vol=0.02))
+    res = bp.chute_probability_horizons(h, stop_pct=12.0)
+    assert set(res) == {21, 126, 252}
+    assert [bp.CHUTE_HORIZONS[i][0] for i in range(3)] == ["1 mois", "6 mois", "1 an"]
+    one_year = bp.chute_probability(h, stop_pct=12.0)
+    assert res[252]["p_win"] == one_year["p_win"]
+    assert res[21]["target_pct"] == res[252]["target_pct"] == one_year["target_pct"]
+    assert res[21]["p_win"] <= res[126]["p_win"] <= res[252]["p_win"]
+    for item in res.values():
+        assert item["p_win"] == item["wins"] / item["trials"]
+    assert bp.chute_probability_horizons(frame([10.0] * 10), stop_pct=12.0) is None
+
+
 def test_chute_probability_below_sixty_percent_when_stop_is_too_close():
     h = frame(walk(seed=11, drift=0.0, vol=0.02))
     res = bp.chute_probability(h, stop_pct=0.8)
@@ -167,6 +181,9 @@ def test_drop_alert_message_contains_dates_and_figures():
                  price=3.32, atr_pct=3.0, rsi=28.0, target_pct=14.2, stop_pct=6.0,
                  exit_price=3.79, max_entry=3.35, net_gain=25.0, net_pct=10.0,
                  p_win=0.634, p_low=0.621,
+                 p_win_horizons={21: {"p_win": 0.201, "horizon": 21},
+                                 126: {"p_win": 0.487, "horizon": 126},
+                                 252: {"p_win": 0.634, "horizon": 252}},
                  summary="Stellantis est un constructeur automobile.", weak_history=False,
                  country="Netherlands", sector="Consumer Cyclical", industry="Auto Manufacturers",
                  city="Amsterdam", website="https://www.stellantis.com",
@@ -177,7 +194,7 @@ def test_drop_alert_message_contains_dates_and_figures():
     assert "-22.5%" in text
     assert "Plus haut de la fenêtre : 4.28" in text
     assert "Gain après taxe/impôt : 25.00 € (10.0%)" in text
-    assert "Chance d'atteindre la cible sur 1 an (252 séances, indicatif) : 63.4%" in text
+    assert "Chance d'atteindre la cible (indicatif) : 1 mois : 20.1% | 6 mois : 48.7% | 1 an : 63.4%" in text
     assert "RSI : 28" in text
     assert ("Présentation : Stellantis N.V. est une société néerlandaise du secteur de la consommation cyclique "
             "(constructeurs automobiles). Siège : Amsterdam. Site : stellantis.com.") in text
@@ -191,6 +208,9 @@ def test_drop_alert_message_contains_dates_and_figures():
     assert text.index("Présentation :") < text.index("Pourquoi la baisse :") < text.index("Risques :")
     without_isin = dict(alert, isin="")
     assert "Information manquante : ISIN" in bp.format_drop_alerts([without_isin])
+    # Ancien format conservé si les probabilités par durée ne sont pas fournies.
+    legacy = {k: v for k, v in alert.items() if k != "p_win_horizons"}
+    assert "Chance d'atteindre la cible sur 1 an (252 séances, indicatif) : 63.4%" in bp.format_drop_alerts([legacy])
 
 
 def test_company_analysis_explains_drop_upside_and_risks_without_promising():
@@ -237,6 +257,8 @@ def test_run_scan_alerts_drops_and_registers_followup():
     source = (ROOT / "agents_bourse.py").read_text(encoding="utf-8")
     assert "drop = detect_drop(h)" in source
     assert "drop_boot = chute_probability(h, drop_stop_pct" in source
+    assert "drop_horizons = chute_probability_horizons(h, drop_stop_pct" in source
+    assert '"p_win_horizons": drop_horizons' in source
     assert "drop_net_target_pct" in source
     assert 'count("drop_below_probability")' in source
     assert 'count("drop_below_net_gain")' in source

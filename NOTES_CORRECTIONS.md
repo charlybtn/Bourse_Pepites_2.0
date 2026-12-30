@@ -1,6 +1,12 @@
 Notes de déploiement (état actuel)
 
 ---
+Note complémentaire (30/12/2026) — chance de réussite sur 1 mois, 6 mois et 1 an
+
+Demande de l'utilisateur : donner un pourcentage de réussite sur 1 an, mais aussi sur 1 mois et 6 mois. `CHUTE_HORIZONS` = (« 1 mois », 21), (« 6 mois », 126), (« 1 an », 252). `chute_probability_horizons(h, stop_pct, seed, news_score)` fait un seul tirage Monte-Carlo sur 252 séances (même cible fixe de 10 % net après frais et prélèvements, même stop, rendements recentrés) et calcule pour chaque durée la part des simulations qui atteignent la cible avant le stop dans cette durée. La valeur à 252 séances est identique au `p_win` de `chute_probability`. `format_drop_alerts` affiche « Chance d'atteindre la cible (indicatif) : 1 mois : X% | 6 mois : Y% | 1 an : Z% » (ancien format à un an conservé si `p_win_horizons` est absent). `run_scan` transmet `p_win_horizons`. Aucun seuil ni filtre ne change (filtre et tri sur le `p_win` à 252 séances, 60 % minimum), aucun appel réseau, aucune dépendance.
+Fichiers modifiés : agents_bourse.py, .github/workflows/tests/test_chutes_2026_12_29.py, AGENTS.md, README.md, CHANGELOG.md, NOTES_CORRECTIONS.md.
+
+---
 Note complémentaire (30/12/2026) — analyse de la baisse dans l'alerte de chute
 
 Demande de l'utilisateur : dans la présentation de l'entreprise, dire pourquoi le titre a autant chuté et pourquoi il pourrait remonter, pour donner envie d'acheter avec un avis fiable et juste. `company_analysis(alert)` ajoute après « Présentation : … » trois lignes en français : « Pourquoi la baisse : … » (baisse en % et en séances, cours de départ et d'arrivée, RSI en survente, actualités ; la cause exacte est dite absente des données hors ligne quand aucune actualité n'existe), « Pourquoi ça pourrait remonter : … » (trésorerie disponible, marge opérationnelle, bénéfice, croissance, ROE, endettement contenu, RSI bas, objectif moyen et avis moyen des analystes de la fiche Yahoo avec leur nombre) et « Risques : … » (marge nette ou ROE négatif, bénéfices en baisse, trésorerie négative, dette / capitaux propres ≥ 150 %, ratio courant < 1, actualités défavorables, cours sous la MM200 hors historique faible, puis « la baisse peut continuer : le stop limite la perte, il ne l'empêche pas. Un avis n'est pas une garantie de gain. »). `run_scan` ajoute `trend` aux candidates de chute et transmet `d["fundamentals"] = drop_info`. Aucun gain n'est promis, aucun appel réseau, aucune dépendance, aucun seuil changé. Les alertes pépite gardent uniquement la présentation.

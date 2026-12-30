@@ -1,5 +1,14 @@
 # CHANGELOG — Bourse Pépites
 
+## [2026-12-30] — Chance de réussite sur 1 mois, 6 mois et 1 an dans l'alerte de chute
+
+- **Demande de l'utilisateur** : donner un pourcentage de réussite sur 1 an, mais aussi sur 1 mois et 6 mois.
+- **Ajout** : `CHUTE_HORIZONS` = (« 1 mois », 21), (« 6 mois », 126), (« 1 an », 252) et `chute_probability_horizons(h, stop_pct, seed, news_score)`. Un seul tirage Monte-Carlo sur 252 séances (même cible fixe de 10 % net après frais et prélèvements, même stop, rendements recentrés) ; pour chaque durée, `p_win` est la part des simulations qui atteignent la cible avant le stop dans cette durée. Les probabilités ne baissent jamais avec une durée plus longue, et la valeur à 252 séances est identique au `p_win` de `chute_probability`.
+- **Alerte Telegram** : `format_drop_alerts` affiche « Chance d'atteindre la cible (indicatif) : 1 mois : X% | 6 mois : Y% | 1 an : Z% ». L'ancien format à un an reste utilisé si `p_win_horizons` est absent.
+- **Données** : `run_scan` transmet `p_win_horizons` dans les candidates de chute.
+- **Inchangé** : filtre et tri sur le `p_win` à 252 séances (60 % minimum), seuils, détection, gain net, dossier d'exclusion. Aucun appel réseau, aucune dépendance.
+- **Tests et documentation** : `.github/workflows/tests/test_chutes_2026_12_29.py`, AGENTS.md, README.md, NOTES_CORRECTIONS.md.
+
 ## [2026-12-30] — Analyse de la baisse dans l'alerte de chute (pourquoi la baisse, pourquoi un rebond, risques)
 
 - **Demande de l'utilisateur** : dans la présentation de l'entreprise, dire pourquoi le titre a autant chuté et pourquoi il pourrait remonter, avec un avis fiable et juste.

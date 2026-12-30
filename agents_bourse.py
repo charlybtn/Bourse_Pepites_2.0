@@ -1337,6 +1337,60 @@ def chute_probability(h, stop_pct, target_prob=None, horizon=None, seed=SIM_SEED
     return {"target_pct": float(target_pct), "p_win": float(p_win), "p_low": wilson_lower(wins, trials),
             "trials": trials, "wins": wins, "horizon": horizon, "target_prob": target_prob}
 
+# Durées d'affichage de la chance de réussite d'une alerte de chute (règle 2026-12-30).
+CHUTE_HORIZONS = (("1 mois", 21), ("6 mois", 126), ("1 an", 252))
+
+def chute_probability_horizons(h, stop_pct, horizons=None, seed=SIM_SEED, news_score=0.0):
+    """Chance d'atteindre la cible sur 1 mois, 6 mois et 1 an (mêmes règles que chute_probability).
+
+    Un seul tirage Monte-Carlo sur la plus longue durée, avec la cible fixe (gain net de
+    MIN_NET_GAIN_PCT après frais et prélèvements), le même stop et les rendements des 500
+    dernières séances recentrés. Pour chaque durée, p_win est la part des simulations qui
+    atteignent la cible avant le stop dans cette durée ; la probabilité ne baisse jamais
+    quand la durée augmente. Retourne {durée en séances: {p_win, p_low, wins, trials,
+    target_pct, horizon}} ou None si l'historique est trop court."""
+    pairs = []
+    for label, days in (CHUTE_HORIZONS if horizons is None else horizons):
+        days = int(days)
+        if days >= 2:
+            pairs.append((label, days))
+    if not pairs:
+        return None
+    h = clean_history(h).tail(CFG.history_days + 1)
+    if len(h) < 150 or stop_pct <= 0:
+        return None
+    returns = np.log(h.Close / h.Close.shift(1)).dropna().to_numpy(dtype=float)
+    if len(returns) < 150:
+        return None
+    target_pct = drop_net_target_pct(float(h.Close.iloc[-1]))
+    returns = returns - returns.mean()
+    news_daily_drift = max(-0.0008, min(0.0008, float(news_score) * 0.0008))
+    if news_daily_drift:
+        returns = returns + news_daily_drift
+    rng = np.random.default_rng(seed)
+    bs = CFG.block_size
+    n = len(returns)
+    max_horizon = max(days for _, days in pairs)
+    n_blocks = math.ceil(max_horizon / bs)
+    starts = rng.integers(0, max(1, n - bs + 1), size=(CFG.simulations, n_blocks))
+    sampled = returns[starts[:, :, None] + np.arange(bs)[None, None, :]]
+    paths = sampled.reshape(CFG.simulations, -1)[:, :max_horizon]
+    cumulative = np.cumsum(paths, axis=1)
+    target_level = math.log1p(max(0.0, target_pct) / 100)
+    stop_level = math.log1p(-min(stop_pct, 99.9) / 100)
+    hit_target = cumulative >= target_level
+    hit_stop = cumulative <= stop_level
+    first_target = np.where(hit_target.any(axis=1), hit_target.argmax(axis=1), max_horizon + 1)
+    first_stop = np.where(hit_stop.any(axis=1), hit_stop.argmax(axis=1), max_horizon + 1)
+    trials = CFG.simulations
+    result = {}
+    for _label, days in pairs:
+        wins = int(np.count_nonzero((first_target < first_stop) & (first_target < days)))
+        result[days] = {"target_pct": float(target_pct), "p_win": wins / trials,
+                        "p_low": wilson_lower(wins, trials), "trials": trials,
+                        "wins": wins, "horizon": days}
+    return result
+
 def _list_band_eod(low, high):
     """Deuxième requête sur la bande, sans le filtre intradayprice : filtre sur eodprice puis tri local.
     Rattrape les titres dont Yahoo n'expose pas intradayprice (le filtre intradayprice les exclut)."""
@@ -2962,7 +3016,16 @@ def format_drop_alerts(alerts):
             lines.append(f"Prix d'entrée : {a['price']:.2f} € | Prix max d'entrée : {a['max_entry']:.2f} € | Sortie à : {a['exit_price']:.2f} € | Stop : {stop_price:.2f} € (-{a['stop_pct']:.1f}%)")
         if a.get('net_gain') is not None:
             lines.append(f"Gain après taxe/impôt : {a['net_gain']:.2f} € ({a['net_pct']:.1f}%)")
-        if a.get('p_win') is not None:
+        horizons = a.get('p_win_horizons')
+        horizon_parts = []
+        if isinstance(horizons, dict):
+            for label, days in CHUTE_HORIZONS:
+                item = horizons.get(days) or horizons.get(str(days))
+                if isinstance(item, dict) and item.get('p_win') is not None:
+                    horizon_parts.append(f"{label} : {item['p_win'] * 100:.1f}%")
+        if horizon_parts:
+            lines.append("Chance d'atteindre la cible (indicatif) : " + " | ".join(horizon_parts))
+        elif a.get('p_win') is not None:
             lines.append(f"Chance d'atteindre la cible sur 1 an ({CFG.drop_horizon_sessions} séances, indicatif) : {a['p_win'] * 100:.1f}%")
         lines.append(f"RSI : {a.get('rsi', 0):.0f}")
         lines.append(f"Présentation : {company_presentation(a)}")
@@ -3482,6 +3545,7 @@ def run_scan(args):
                 drop_news_items = OFFLINE_METADATA.get(ticker, {}).get("news", []) if OFFLINE_DATA_DIR is not None else []
                 drop_news = news_sentiment(drop_news_items)
                 drop_boot = chute_probability(h, drop_stop_pct, seed=SIM_SEED, news_score=drop_news["score"])
+                drop_horizons = chute_probability_horizons(h, drop_stop_pct, seed=SIM_SEED, news_score=drop_news["score"]) if drop_boot else None
                 if drop_boot:
                     drop_target_pct = drop_boot["target_pct"]
                 drop_exit_price = ind["price"] * (1 + drop_target_pct / 100)
@@ -3500,6 +3564,7 @@ def run_scan(args):
                     "net_pct": drop_net_pct,
                     "p_win": drop_boot["p_win"] if drop_boot else None,
                     "p_low": drop_boot["p_low"] if drop_boot else None,
+                    "p_win_horizons": drop_horizons,
                     "news_score": drop_news["score"],
                     "news_articles": int(drop_news["articles"]),
                     "last_date": ind.get("last_date", now().strftime("%Y-%m-%d")),
