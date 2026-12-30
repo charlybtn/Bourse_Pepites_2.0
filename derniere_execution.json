@@ -1,7 +1,7 @@
 {
-  "run_at": "2026-12-30T21:07:05.275173+01:00",
-  "heure_paris": "2026-12-30T21:07:05.275180+01:00",
-  "duration_s": 19.64,
+  "run_at": "2026-12-30T23:17:23.408053+01:00",
+  "heure_paris": "2026-12-30T23:17:23.408061+01:00",
+  "duration_s": 20.81,
   "n_candidates": 1577,
   "n_histories": 1577,
   "historiques_recus": 1577,
@@ -15,7 +15,7 @@
     "drop_detected": 4,
     "passed_probability": 11,
     "below_min_net_gain": 11,
-    "drop_spam_filtered": 1,
+    "drop_spam_filtered": 2,
     "drop_below_probability": 1
   },
   "audit": {
@@ -29,7 +29,7 @@
       "below_min_net_gain": 11,
       "spam_filtered": 0,
       "drop_detected": 4,
-      "drop_spam_filtered": 1,
+      "drop_spam_filtered": 2,
       "drop_below_probability": 1,
       "drop_below_net_gain": 0
     },
