@@ -1,42 +1,42 @@
 {
-  "run_at": "2026-12-30T06:06:51.287787+01:00",
-  "heure_paris": "2026-12-30T06:06:51.287792+01:00",
-  "duration_s": 12.46,
-  "n_candidates": 1496,
-  "n_histories": 1496,
-  "historiques_recus": 1496,
+  "run_at": "2026-12-30T09:07:37.477055+01:00",
+  "heure_paris": "2026-12-30T09:07:37.477062+01:00",
+  "duration_s": 16.78,
+  "n_candidates": 1478,
+  "n_histories": 1478,
+  "historiques_recus": 1478,
   "n_scored": 0,
-  "n_alerts": 1,
-  "n_incomplete_processed": 177,
+  "n_alerts": 0,
+  "n_incomplete_processed": 166,
   "stats": {
-    "below_probability_or_lower_bound": 1197,
-    "below_technical_score": 289,
-    "net_gain_feasible": 233,
+    "below_probability_or_lower_bound": 1186,
+    "below_technical_score": 282,
+    "net_gain_feasible": 223,
     "drop_detected": 6,
     "passed_probability": 10,
     "below_min_net_gain": 10,
-    "drop_spam_filtered": 5
+    "drop_spam_filtered": 6
   },
   "audit": {
     "funnel": {
       "history_stale": 0,
       "no_indicators": 0,
-      "below_technical_score": 289,
+      "below_technical_score": 282,
       "no_bootstrap": 0,
-      "below_probability_or_lower_bound": 1197,
+      "below_probability_or_lower_bound": 1186,
       "passed_probability": 10,
       "below_min_net_gain": 10,
       "spam_filtered": 0,
       "drop_detected": 6,
-      "drop_spam_filtered": 5,
+      "drop_spam_filtered": 6,
       "drop_below_probability": 0
     },
-    "analysed_with_indicators": 1496,
+    "analysed_with_indicators": 1478,
     "potential_net_gain_eur": {
       "min": 4.51,
-      "median": 12.85,
+      "median": 12.8,
       "max": 169.23,
-      "at_least_min_net_gain": 233,
+      "at_least_min_net_gain": 223,
       "min_net_gain_pct_required": 10.0
     },
     "chutes": {
@@ -46,7 +46,7 @@
       "probabilite_cible": 0.6,
       "detectees": 6,
       "sous_probabilite": 0,
-      "envoyees": 1,
+      "envoyees": 0,
       "top": [
         {
           "ticker": "GDS.PA",
