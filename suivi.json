@@ -13,7 +13,7 @@
    "strategie": "chute",
    "prix_achat_max": 9.099089822769166,
    "duree_estimee_seances": 252,
-   "prix_actuel": 9.009,
+   "prix_actuel": 8.282,
    "seances": 0,
    "statut": "achat",
    "historique": [
@@ -96,6 +96,10 @@
     [
      "2026-12-29",
      9.009
+    ],
+    [
+     "2026-12-30",
+     8.282
     ]
    ],
    "p_win": 0.6724,
@@ -114,7 +118,7 @@
    "strategie": "chute",
    "prix_achat_max": 23.836000385284425,
    "duree_estimee_seances": 252,
-   "prix_actuel": 23.6,
+   "prix_actuel": 23.9,
    "seances": 0,
    "statut": "achat",
    "historique": [
@@ -197,6 +201,10 @@
     [
      "2026-12-29",
      23.6
+    ],
+    [
+     "2026-12-30",
+     23.9
     ]
    ],
    "p_win": 0.7228,
@@ -215,7 +223,7 @@
    "strategie": "chute",
    "prix_achat_max": 2.8986998844146727,
    "duree_estimee_seances": 252,
-   "prix_actuel": 2.87,
+   "prix_actuel": 3.0,
    "seances": 0,
    "statut": "achat",
    "historique": [
@@ -298,12 +306,16 @@
     [
      "2026-12-29",
      2.87
+    ],
+    [
+     "2026-12-30",
+     3.0
     ]
    ],
    "p_win": 0.7498,
    "p_low": 0.7395904880826463
   }
  ],
- "maj": "2026-12-31T09:08:12.975986+01:00",
+ "maj": "2026-12-31T12:08:46.954230+01:00",
  "collecte_maj": "2026-12-31T12:05:49.797702+01:00"
 }
