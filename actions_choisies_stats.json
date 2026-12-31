@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-31T06:06:58.106233+01:00",
+  "updated_at": "2026-12-31T09:08:12.993594+01:00",
   "source": "actions_choisies.json",
   "actions": [
     {
@@ -7,7 +7,7 @@
       "nom": "STMPA.PA",
       "date": "2026-12-29",
       "cours": 42.1,
-      "seances": 511,
+      "seances": 510,
       "var_1j_pct": 0.29,
       "var_5j_pct": -3.01,
       "var_20j_pct": 9.81,
