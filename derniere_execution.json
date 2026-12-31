@@ -1,17 +1,17 @@
 {
-  "run_at": "2026-12-31T12:08:46.973446+01:00",
-  "heure_paris": "2026-12-31T12:08:46.973454+01:00",
-  "duration_s": 26.28,
-  "n_candidates": 1564,
-  "n_histories": 1564,
-  "historiques_recus": 1564,
+  "run_at": "2026-12-31T15:13:48.609522+01:00",
+  "heure_paris": "2026-12-31T15:13:48.609529+01:00",
+  "duration_s": 16.27,
+  "n_candidates": 1525,
+  "n_histories": 1525,
+  "historiques_recus": 1525,
   "n_scored": 0,
   "n_alerts": 0,
-  "n_incomplete_processed": 152,
+  "n_incomplete_processed": 150,
   "stats": {
-    "below_technical_score": 379,
-    "below_probability_or_lower_bound": 1180,
-    "net_gain_feasible": 160,
+    "below_technical_score": 381,
+    "below_probability_or_lower_bound": 1139,
+    "net_gain_feasible": 155,
     "drop_detected": 4,
     "passed_probability": 5,
     "below_min_net_gain": 5,
@@ -23,9 +23,9 @@
     "funnel": {
       "history_stale": 0,
       "no_indicators": 0,
-      "below_technical_score": 379,
+      "below_technical_score": 381,
       "no_bootstrap": 0,
-      "below_probability_or_lower_bound": 1180,
+      "below_probability_or_lower_bound": 1139,
       "passed_probability": 5,
       "below_min_net_gain": 5,
       "spam_filtered": 0,
@@ -35,12 +35,12 @@
       "drop_below_probability": 1,
       "drop_below_net_gain": 0
     },
-    "analysed_with_indicators": 1564,
+    "analysed_with_indicators": 1525,
     "potential_net_gain_eur": {
       "min": 4.36,
-      "median": 12.39,
+      "median": 12.41,
       "max": 161.64,
-      "at_least_min_net_gain": 160,
+      "at_least_min_net_gain": 155,
       "min_net_gain_pct_required": 10.0
     },
     "chutes": {
@@ -130,18 +130,6 @@
       "weak_history": false
     },
     {
-      "ticker": "ELE.MC",
-      "score": 55,
-      "p_win": 0.5846,
-      "p_min": 0.59,
-      "p_low": 0.5731,
-      "net_gain": null,
-      "min_net_gain_pct": 10.0,
-      "proximity": 0.991,
-      "reason": "probability",
-      "weak_history": false
-    },
-    {
       "ticker": "BMED.MI",
       "score": 70,
       "p_win": 0.5868,
@@ -190,18 +178,6 @@
       "weak_history": false
     },
     {
-      "ticker": "SWICH.AS",
-      "score": 45,
-      "p_win": 0.5904,
-      "p_min": 0.6,
-      "p_low": 0.5789,
-      "net_gain": null,
-      "min_net_gain_pct": 10.0,
-      "proximity": 0.984,
-      "reason": "probability",
-      "weak_history": false
-    },
-    {
       "ticker": "BCP.LS",
       "score": 60,
       "p_win": 0.5824,
@@ -214,6 +190,18 @@
       "weak_history": false
     },
     {
+      "ticker": "SWICH.AS",
+      "score": 55,
+      "p_win": 0.5792,
+      "p_min": 0.59,
+      "p_low": 0.5677,
+      "net_gain": null,
+      "min_net_gain_pct": 10.0,
+      "proximity": 0.982,
+      "reason": "probability",
+      "weak_history": false
+    },
+    {
       "ticker": "EOAN.DE",
       "score": 70,
       "p_win": 0.5574,
@@ -222,6 +210,18 @@
       "net_gain": null,
       "min_net_gain_pct": 10.0,
       "proximity": 0.978,
+      "reason": "probability",
+      "weak_history": false
+    },
+    {
+      "ticker": "OMV.VI",
+      "score": 75,
+      "p_win": 0.559,
+      "p_min": 0.5723,
+      "p_low": 0.5474,
+      "net_gain": null,
+      "min_net_gain_pct": 10.0,
+      "proximity": 0.977,
       "reason": "probability",
       "weak_history": false
     }
