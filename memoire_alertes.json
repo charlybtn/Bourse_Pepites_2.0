@@ -1,1 +1,9 @@
-{}
+{
+ "GDS.PA|2026-12-30T20:26:56.029442+01:00": {
+  "ticker": "GDS.PA",
+  "date_alerte": "2026-12-30T20:26:56.029442+01:00",
+  "statut": "non_prise",
+  "sortie": null,
+  "date_action": "2027-01-01T23:39:54.401Z"
+ }
+}
