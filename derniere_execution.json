@@ -1,17 +1,17 @@
 {
-  "run_at": "2027-01-01T09:05:58.800142+01:00",
-  "heure_paris": "2027-01-01T09:05:58.800147+01:00",
-  "duration_s": 13.76,
+  "run_at": "2027-01-01T12:08:32.057521+01:00",
+  "heure_paris": "2027-01-01T12:08:32.057528+01:00",
+  "duration_s": 16.06,
   "n_candidates": 1519,
   "n_histories": 1519,
   "historiques_recus": 1519,
   "n_scored": 0,
   "n_alerts": 0,
-  "n_incomplete_processed": 160,
+  "n_incomplete_processed": 144,
   "stats": {
-    "below_technical_score": 385,
-    "below_probability_or_lower_bound": 1128,
-    "net_gain_feasible": 153,
+    "below_technical_score": 431,
+    "below_probability_or_lower_bound": 1082,
+    "net_gain_feasible": 156,
     "drop_detected": 4,
     "passed_probability": 6,
     "below_min_net_gain": 6,
@@ -23,9 +23,9 @@
     "funnel": {
       "history_stale": 0,
       "no_indicators": 0,
-      "below_technical_score": 385,
+      "below_technical_score": 431,
       "no_bootstrap": 0,
-      "below_probability_or_lower_bound": 1128,
+      "below_probability_or_lower_bound": 1082,
       "passed_probability": 6,
       "below_min_net_gain": 6,
       "spam_filtered": 0,
@@ -38,9 +38,9 @@
     "analysed_with_indicators": 1519,
     "potential_net_gain_eur": {
       "min": 4.36,
-      "median": 12.33,
+      "median": 12.13,
       "max": 161.64,
-      "at_least_min_net_gain": 153,
+      "at_least_min_net_gain": 156,
       "min_net_gain_pct_required": 10.0
     },
     "chutes": {
@@ -59,23 +59,12 @@
           "ticker": "GDS.PA",
           "nom": "Ramsay Générale de Santé SA",
           "debut": "2026-11-24",
-          "fin": "2026-12-30",
+          "fin": "2026-12-31",
           "prix_debut": 8.26,
-          "prix_fin": 3.0,
-          "baisse_pct": -63.68,
+          "prix_fin": 3.25,
+          "baisse_pct": -60.65,
           "plus_haut": 8.26,
-          "recul_plus_haut_pct": -63.68
-        },
-        {
-          "ticker": "3NVD.AS",
-          "nom": "Leverage Shares 3x NVIDIA ETP Securities",
-          "debut": "2026-11-16",
-          "fin": "2026-12-30",
-          "prix_debut": 18.946,
-          "prix_fin": 8.282,
-          "baisse_pct": -56.29,
-          "plus_haut": 18.946,
-          "recul_plus_haut_pct": -56.29
+          "recul_plus_haut_pct": -60.65
         },
         {
           "ticker": "21ON.DE",
@@ -87,6 +76,17 @@
           "baisse_pct": -55.38,
           "plus_haut": 5.598,
           "recul_plus_haut_pct": -55.38
+        },
+        {
+          "ticker": "3NVD.AS",
+          "nom": "Leverage Shares 3x NVIDIA ETP Securities",
+          "debut": "2026-11-17",
+          "fin": "2026-12-31",
+          "prix_debut": 16.726,
+          "prix_fin": 7.965,
+          "baisse_pct": -52.38,
+          "plus_haut": 16.726,
+          "recul_plus_haut_pct": -52.38
         },
         {
           "ticker": "MSTS.DE",
@@ -114,6 +114,18 @@
       "net_gain": null,
       "min_net_gain_pct": 10.0,
       "proximity": 0.999,
+      "reason": "probability",
+      "weak_history": false
+    },
+    {
+      "ticker": "BOCHGR.AT",
+      "score": 70,
+      "p_win": 0.57,
+      "p_min": 0.5744,
+      "p_low": 0.5584,
+      "net_gain": null,
+      "min_net_gain_pct": 10.0,
+      "proximity": 0.992,
       "reason": "probability",
       "weak_history": false
     },
@@ -154,42 +166,6 @@
       "weak_history": false
     },
     {
-      "ticker": "BOCHGR.AT",
-      "score": 70,
-      "p_win": 0.5666,
-      "p_min": 0.5741,
-      "p_low": 0.555,
-      "net_gain": null,
-      "min_net_gain_pct": 10.0,
-      "proximity": 0.987,
-      "reason": "probability",
-      "weak_history": false
-    },
-    {
-      "ticker": "BCP.LS",
-      "score": 60,
-      "p_win": 0.5824,
-      "p_min": 0.5927,
-      "p_low": 0.5709,
-      "net_gain": null,
-      "min_net_gain_pct": 10.0,
-      "proximity": 0.983,
-      "reason": "probability",
-      "weak_history": false
-    },
-    {
-      "ticker": "SWICH.AS",
-      "score": 55,
-      "p_win": 0.5792,
-      "p_min": 0.59,
-      "p_low": 0.5677,
-      "net_gain": null,
-      "min_net_gain_pct": 10.0,
-      "proximity": 0.982,
-      "reason": "probability",
-      "weak_history": false
-    },
-    {
       "ticker": "EOAN.DE",
       "score": 70,
       "p_win": 0.5574,
@@ -222,6 +198,30 @@
       "net_gain": null,
       "min_net_gain_pct": 10.0,
       "proximity": 0.976,
+      "reason": "probability",
+      "weak_history": false
+    },
+    {
+      "ticker": "BCP.LS",
+      "score": 60,
+      "p_win": 0.5752,
+      "p_min": 0.59,
+      "p_low": 0.5637,
+      "net_gain": null,
+      "min_net_gain_pct": 10.0,
+      "proximity": 0.975,
+      "reason": "probability",
+      "weak_history": false
+    },
+    {
+      "ticker": "UCG.MI",
+      "score": 75,
+      "p_win": 0.5634,
+      "p_min": 0.5778,
+      "p_low": 0.5518,
+      "net_gain": null,
+      "min_net_gain_pct": 10.0,
+      "proximity": 0.975,
       "reason": "probability",
       "weak_history": false
     }
