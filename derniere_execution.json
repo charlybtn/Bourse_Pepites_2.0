@@ -1,13 +1,13 @@
 {
-  "run_at": "2027-01-01T12:08:32.057521+01:00",
-  "heure_paris": "2027-01-01T12:08:32.057528+01:00",
-  "duration_s": 16.06,
+  "run_at": "2027-01-01T15:12:49.694589+01:00",
+  "heure_paris": "2027-01-01T15:12:49.694595+01:00",
+  "duration_s": 24.73,
   "n_candidates": 1519,
   "n_histories": 1519,
   "historiques_recus": 1519,
   "n_scored": 0,
   "n_alerts": 0,
-  "n_incomplete_processed": 144,
+  "n_incomplete_processed": 151,
   "stats": {
     "below_technical_score": 431,
     "below_probability_or_lower_bound": 1082,
@@ -38,7 +38,7 @@
     "analysed_with_indicators": 1519,
     "potential_net_gain_eur": {
       "min": 4.36,
-      "median": 12.13,
+      "median": 12.15,
       "max": 161.64,
       "at_least_min_net_gain": 156,
       "min_net_gain_pct_required": 10.0
