@@ -332,8 +332,10 @@ def test_pepite_alert_excludes_leveraged_products_and_non_companies():
 
 
 def test_dashboard_displays_detected_drops():
+    # Décision utilisateur 2027-01-01 : le site n'affiche que les titres envoyés sur Telegram
+    # (alertes de suivi.json). Le bloc « Chutes détectées (dernier scan) » est supprimé.
     source = (ROOT / "index.html").read_text(encoding="utf-8")
-    assert 'id="chutes"' in source
-    assert "Chutes détectées (dernier scan)" in source
-    assert "STATUT.audit.chutes" in source
+    assert 'id="chutes"' not in source
+    assert "Chutes détectées (dernier scan)" not in source
+    assert "STATUT.audit.chutes" not in source
     assert "onclick=" not in source

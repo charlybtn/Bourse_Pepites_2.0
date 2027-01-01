@@ -1,6 +1,12 @@
 Notes de déploiement (état actuel)
 
 ---
+Note complémentaire (01/01/2027) — le site n'affiche que les titres envoyés sur Telegram
+
+Demande de l'utilisateur : retirer du site les titres non achetés et n'afficher que les titres envoyés sur Telegram. Dans `index.html`, le bloc « Chutes détectées (dernier scan) » est supprimé (`<div id="chutes">` et son rendu depuis `derniere_execution.json`). Les seules cartes affichées viennent de `suivi.json`, qui n'enregistre une alerte que si l'envoi Telegram a réussi. Le scan, les seuils et les fichiers de données ne changent pas.
+Fichiers modifiés : index.html, .github/workflows/tests/test_chutes_2026_12_29.py, AGENTS.md, README.md, CHANGELOG.md, NOTES_CORRECTIONS.md.
+
+---
 Note complémentaire (01/01/2027) — verrouillage du SHA entre le run 1 et le run 2
 
 Demande de l'utilisateur : le run 2 doit récupérer exactement le commit du run 1 et l'écrire dans ses logs. Dans `.github/workflows/bourse-pepites.yml`, l'étape `memory_run` s'exécute désormais avant `actions/checkout`. Après avoir trouvé l'artefact, elle lit le commit du run mémoire choisi par l'API (`getWorkflowRun`, champ `head_sha`), l'écrit dans le journal (`Commit verrouille du run memoire <id> : <sha>`) et l'exporte dans `head_sha`. Le dépôt est récupéré à ce commit (`ref: ${{ steps.memory_run.outputs.head_sha || github.sha }}`). Si le commit est illisible, le job échoue avec un message explicite. Une étape « Verifier le commit du code analyse » compare `git rev-parse HEAD` au commit attendu, affiche les deux valeurs dans les logs et échoue si elles diffèrent. Le run 1 n'est pas modifié. Aucun seuil, aucun appel réseau, aucune dépendance.

@@ -1,5 +1,12 @@
 # CHANGELOG — Bourse Pépites
 
+## [2027-01-01] — Le site n'affiche que les titres envoyés sur Telegram
+
+- **Demande de l'utilisateur** : retirer du site les titres détectés mais non achetés, et n'afficher que les titres envoyés sur Telegram.
+- **Site `index.html`** : suppression du bloc « Chutes détectées (dernier scan) » (`#chutes` et son rendu depuis `derniere_execution.json`). Les seules cartes affichées viennent de `suivi.json` ; `enregistrer_alerte` n'ajoute une alerte que si l'envoi Telegram a réussi (`send_telegram`).
+- **Inchangé** : scanner, seuils, `audit.chutes` dans `derniere_execution.json`, `suivi.json`. Aucun appel réseau, aucune dépendance.
+- **Tests et documentation** : `.github/workflows/tests/test_chutes_2026_12_29.py`, AGENTS.md, README.md, NOTES_CORRECTIONS.md.
+
 ## [2027-01-01] — Verrouillage du SHA entre le run 1 et le run 2
 
 - **Demande de l'utilisateur** : le run 2 récupère exactement le commit du run 1 et l'écrit dans ses logs.

@@ -172,7 +172,7 @@ Le collecteur exporte les historiques prioritaires et leur manifeste.
 La base SQLite est sauvegardée sur history-store-<N> ou history-store-discovery.
 Le job merge fusionne les 12 artefacts en un seul bourse-pepites-market-data.
 Le run 2 récupère l'artefact, analyse les historiques hors ligne et applique le funnel existant, sans modifier les règles ATR.
-Le tableau de bord lit suivi.json et affiche les résultats.
+Le tableau de bord lit suivi.json et affiche les résultats. Il n'affiche que les titres envoyés sur Telegram (alertes enregistrées dans suivi.json) ; les chutes détectées mais non envoyées n'apparaissent pas.
 
 7. Corrections techniques intégrées dans cette version
 - Découverte unique de l'univers (jobs discover-universe en 12 bandes de prix puis merge-universe ; les shards de collecte ne lancent jamais le screener).
