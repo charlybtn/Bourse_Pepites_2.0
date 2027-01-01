@@ -1,0 +1,11 @@
+{
+  "format": 2,
+  "compression": "gzip",
+  "database_bytes": 10096640,
+  "compressed_bytes": 3522588,
+  "parts": 1,
+  "sha256_database": "7923b5d6d860f2d959991487549431f29953336dae2fdb96b865e2aac155079d",
+  "sha256_archive": "b8e169267bdd5f3cd0fbf7203438aefba6c606681737fb449c6ac36c3d1644e9",
+  "rows": 52042,
+  "latest": 1798841643.2075272
+}
