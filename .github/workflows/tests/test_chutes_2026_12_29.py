@@ -303,9 +303,16 @@ def test_drop_alert_excludes_leveraged_products_and_non_companies():
                                    "industry": "Specialty Industrial Machinery"}) is True
     # Type de produit explicite : refusé même sans mot-clé dans le nom.
     assert bp.is_company_security({"quoteType": "ETF", "longName": "Produit X"}) is False
-    # Fiche vide : pas d'indice de produit, le titre reste autorisé (cas 21ON.DE).
-    assert bp.is_company_security({}) is True
-    assert bp.is_company_security(None) is True
+    # Fiche vide, absente ou sans identité d'entreprise : refusée (cas 21ON.DE,
+    # ETP 21Shares dont la fiche Yahoo est vide).
+    assert bp.is_company_security({}) is False
+    assert bp.is_company_security(None) is False
+    assert bp.is_company_security({"quoteType": "EQUITY", "typeDisp": "Equity"}) is False
+    assert bp.is_company_security({"symbol": "21ON.DE", "isin": "CH1396389921"}) is False
+    # Fiche réduite au nom : acceptée si le nom est celui d'une entreprise, refusée
+    # si le nom est celui d'un produit.
+    assert bp.is_company_security({"longName": "Swiss Re AG"}) is True
+    assert bp.is_company_security({"longName": "Xtrackers Physical Gold ETC"}) is False
     source = (ROOT / "agents_bourse.py").read_text(encoding="utf-8")
     assert 'if not is_company_security(drop_company_info):' in source
     assert 'count("drop_non_company_filtered")' in source

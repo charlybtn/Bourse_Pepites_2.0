@@ -1,5 +1,13 @@
 # CHANGELOG — Bourse Pépites
 
+## [2027-01-01] — Filtre entreprises : une fiche vide est refusée (cas 21ON.DE)
+
+- **Demande de l'utilisateur** : renforcer le filtre « entreprises seulement » pour écarter les produits sans fiche Yahoo, comme l'ETP 21ON.DE, sans changer les seuils.
+- **Modification** : `is_company_security(info)` refuse désormais une fiche vide ou absente, et une fiche sans aucun champ d'identité d'entreprise (nom, secteur, activité, description, pays, siège, site). Un produit dont la fiche Yahoo est vide (21ON.DE) ne passe plus dans les funnels chute et pépite. Le filtre reste appliqué au même endroit, avant les seuils.
+- **Effet connu** : un titre réel dont la fiche Yahoo est vide est aussi écarté tant que sa fiche reste vide.
+- **Inchangé** : tous les seuils des funnels pépite et chute, une alerte par run, tri par `p_win`. Aucun appel réseau, aucune dépendance.
+- **Tests et documentation** : `.github/workflows/tests/test_chutes_2026_12_29.py`, AGENTS.md, README.md, NOTES_CORRECTIONS.md.
+
 ## [2027-01-01] — Le site n'affiche que les titres envoyés sur Telegram
 
 - **Demande de l'utilisateur** : retirer du site les titres détectés mais non achetés, et n'afficher que les titres envoyés sur Telegram.

@@ -1,6 +1,12 @@
 Notes de déploiement (état actuel)
 
 ---
+Note complémentaire (01/01/2027) — filtre entreprises : une fiche vide est refusée (cas 21ON.DE)
+
+Demande de l'utilisateur : renforcer le filtre « entreprises seulement » pour écarter les produits sans fiche, comme l'ETP 21Shares 21ON.DE, sans changer les seuils. `is_company_security(info)` refuse maintenant une fiche vide ou absente, ainsi qu'une fiche sans aucun champ d'identité d'entreprise (`longName`, `shortName`, `sector`, `industry`, `longBusinessSummary`, `country`, `city`, `state`, `address1`, `website`). Le filtre s'applique toujours aux funnels chute et pépite avant les seuils, avec les compteurs `drop_non_company_filtered` et `non_company_filtered`. Un titre réel dont la fiche Yahoo est vide est aussi écarté tant que sa fiche reste vide (par exemple PUM.DE ou MONC.MI dans les derniers historiques). Aucun seuil ne change, aucun appel réseau, aucune dépendance.
+Fichiers modifiés : agents_bourse.py, .github/workflows/tests/test_chutes_2026_12_29.py, AGENTS.md, README.md, CHANGELOG.md, NOTES_CORRECTIONS.md.
+
+---
 Note complémentaire (01/01/2027) — le site n'affiche que les titres envoyés sur Telegram
 
 Demande de l'utilisateur : retirer du site les titres non achetés et n'afficher que les titres envoyés sur Telegram. Dans `index.html`, le bloc « Chutes détectées (dernier scan) » est supprimé (`<div id="chutes">` et son rendu depuis `derniere_execution.json`). Les seules cartes affichées viennent de `suivi.json`, qui n'enregistre une alerte que si l'envoi Telegram a réussi. Le scan, les seuils et les fichiers de données ne changent pas.

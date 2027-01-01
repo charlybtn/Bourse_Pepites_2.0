@@ -2815,14 +2815,22 @@ TYPES_NON_ENTREPRISE = {
     "FUTURE", "OPTION", "WARRANT", "ETP", "ETC", "ETN", "STRUCTURED",
 }
 
+# Champs de la fiche qui identifient une entreprise (nom, activité, siège, site...).
+# Une fiche vide, absente ou réduite à des champs techniques (symbole, devise, type)
+# ne permet pas de vérifier qu'il s'agit d'une entreprise : elle est refusée.
+CHAMPS_IDENTITE_ENTREPRISE = (
+    "longName", "shortName", "sector", "industry", "longBusinessSummary",
+    "country", "city", "state", "address1", "website",
+)
+
 def is_company_security(info):
     """Vrai si la fiche de collecte décrit une entreprise (et non un produit à effet
     de levier, un tracker ou un autre produit coté). Retourne Faux si le type est un
-    produit ou si le nom contient un mot-clé de produit (ETP, ETF, 3x, Leverage
-    Shares...). Une fiche vide ou absente n'est pas un indice de produit : le titre
-    reste autorisé (cas 21ON.DE). Aucun appel réseau."""
-    if not isinstance(info, dict):
-        return True
+    produit, si le nom contient un mot-clé de produit (ETP, ETF, 3x, Leverage
+    Shares...) ou si la fiche est vide, absente ou sans aucun champ d'identité
+    d'entreprise (cas 21ON.DE, ETP sans fiche Yahoo). Aucun appel réseau."""
+    if not isinstance(info, dict) or not info:
+        return False
     quote_type = str(info.get("quoteType") or "").strip().upper()
     if quote_type and (quote_type != "EQUITY" or quote_type in TYPES_NON_ENTREPRISE):
         return False
@@ -2831,6 +2839,8 @@ def is_company_security(info):
         return False
     name = " ".join(str(info.get(k) or "") for k in ("longName", "shortName")).strip()
     if name and PRODUIT_NON_ENTREPRISE_RE.search(name):
+        return False
+    if not any(str(info.get(k) or "").strip() for k in CHAMPS_IDENTITE_ENTREPRISE):
         return False
     return True
 
