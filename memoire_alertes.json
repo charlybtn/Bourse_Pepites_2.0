@@ -5,5 +5,12 @@
   "statut": "non_prise",
   "sortie": null,
   "date_action": "2027-01-01T23:39:54.401Z"
+ },
+ "GIL.DE|2026-12-30T21:07:05.245437+01:00": {
+  "ticker": "GIL.DE",
+  "date_alerte": "2026-12-30T21:07:05.245437+01:00",
+  "statut": "non_prise",
+  "sortie": null,
+  "date_action": "2027-01-01T23:40:17.754Z"
  }
 }
