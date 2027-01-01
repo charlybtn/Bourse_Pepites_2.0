@@ -254,6 +254,45 @@ jobs:
           git add suivi.json memoire_alertes.json memoire_rejets_24h.json derniere_execution.json actions_choisies_stats.json
           if ! git diff --cached --quiet; then
             git commit -m "Mise a jour automatique suivi et progression"
-            git pull --rebase origin "$TARGET_BRANCH"
+            if ! git pull --rebase origin "$TARGET_BRANCH"; then
+              # Conflit attendu sur suivi.json : le run 1 a change collecte_maj pendant que le
+              # scan a change maj. On garde la version du scan et on reprend collecte_maj du run 1.
+              conflits="$(git diff --name-only --diff-filter=U)"
+              if [ "$conflits" != "suivi.json" ]; then
+                echo "::error::Conflit de rebase inattendu : ${conflits:-aucun fichier en conflit}"
+                git rebase --abort || true
+                exit 1
+              fi
+              python - <<'PY'
+          import json
+          import subprocess
+          import sys
+          from pathlib import Path
+
+          def _stage(stage):
+              out = subprocess.run(
+                  ["git", "show", f":{stage}:suivi.json"],
+                  check=True, capture_output=True, text=True,
+              ).stdout
+              return json.loads(out)
+
+          origine = _stage(2)  # version distante (run 1 : collecte_maj)
+          scan = _stage(3)     # commit du scan (run 2 : maj, alertes)
+
+          def _sans_horodatage(data):
+              return {k: v for k, v in data.items() if k not in ("maj", "collecte_maj")}
+
+          if _sans_horodatage(origine) != _sans_horodatage(scan):
+              print("::error::Conflit suivi.json au-dela des horodatages : resolution manuelle requise.")
+              sys.exit(1)
+
+          fusion = dict(scan)
+          fusion["collecte_maj"] = origine.get("collecte_maj", scan.get("collecte_maj"))
+          Path("suivi.json").write_text(json.dumps(fusion, ensure_ascii=False, indent=1), encoding="utf-8")
+          print("Conflit suivi.json resolu : version du scan + collecte_maj du run 1.")
+          PY
+              git add suivi.json
+              GIT_EDITOR=true git rebase --continue
+            fi
             git push origin "HEAD:$TARGET_BRANCH"
           fi

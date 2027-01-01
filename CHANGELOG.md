@@ -1,5 +1,12 @@
 # CHANGELOG — Bourse Pépites
 
+## [2027-01-01] — Conflit de rebase sur `suivi.json` résolu automatiquement
+
+- **Demande de l'utilisateur** : l'étape « Sauvegarder les fichiers de suivi » ne doit plus échouer quand `origin/main` a changé `collecte_maj` (run 1) pendant que le run 2 change `maj`.
+- **Workflow `bourse-pepites.yml`** : si `git pull --rebase` échoue, l'étape vérifie que seul `suivi.json` est en conflit et que la version distante (stage `:2:`) et la version du scan (stage `:3:`) ne diffèrent que par `maj` et `collecte_maj`. Elle garde alors la version du scan et reprend `collecte_maj` de `origin/main`, puis `git add suivi.json` et `GIT_EDITOR=true git rebase --continue` avant le push. Tout autre conflit échoue avec un message explicite (`resolution manuelle requise`).
+- **Inchangé** : scanner, seuils, écritures différées, aucune dépendance.
+- **Tests et documentation** : `.github/workflows/tests/test_scanner_static.py` (test réel de rebase en conflit), AGENTS.md, NOTES_CORRECTIONS.md.
+
 ## [2027-01-01] — Filtre entreprises : une fiche vide est refusée (cas 21ON.DE)
 
 - **Demande de l'utilisateur** : renforcer le filtre « entreprises seulement » pour écarter les produits sans fiche Yahoo, comme l'ETP 21ON.DE, sans changer les seuils.

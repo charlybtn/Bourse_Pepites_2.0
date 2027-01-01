@@ -1,6 +1,12 @@
 Notes de déploiement (état actuel)
 
 ---
+Note complémentaire (01/01/2027) — conflit de rebase sur suivi.json résolu dans l'étape de sauvegarde
+
+Demande de l'utilisateur : l'étape « Sauvegarder les fichiers de suivi » du run 2 ne doit plus échouer quand `origin/main` a changé `collecte_maj` (commit du run 1) pendant que le run 2 change `maj`. Dans `.github/workflows/bourse-pepites.yml`, si `git pull --rebase origin "$TARGET_BRANCH"` échoue, l'étape vérifie que le seul fichier en conflit est `suivi.json` puis compare la version distante (stage Git `:2:`) et la version du scan (`:3:`) : si elles ne diffèrent que par `maj` et `collecte_maj`, la version du scan est conservée avec le `collecte_maj` de `origin/main`, puis `git add suivi.json`, `GIT_EDITOR=true git rebase --continue` et le push. Tout autre conflit (autre fichier ou différence dans les alertes) arrête toujours le job avec un message explicite. Le scanner, les seuils et les écritures différées ne changent pas. Aucune dépendance ajoutée.
+Fichiers modifiés : .github/workflows/bourse-pepites.yml, .github/workflows/tests/test_scanner_static.py, AGENTS.md, CHANGELOG.md, NOTES_CORRECTIONS.md.
+
+---
 Note complémentaire (01/01/2027) — filtre entreprises : une fiche vide est refusée (cas 21ON.DE)
 
 Demande de l'utilisateur : renforcer le filtre « entreprises seulement » pour écarter les produits sans fiche, comme l'ETP 21Shares 21ON.DE, sans changer les seuils. `is_company_security(info)` refuse maintenant une fiche vide ou absente, ainsi qu'une fiche sans aucun champ d'identité d'entreprise (`longName`, `shortName`, `sector`, `industry`, `longBusinessSummary`, `country`, `city`, `state`, `address1`, `website`). Le filtre s'applique toujours aux funnels chute et pépite avant les seuils, avec les compteurs `drop_non_company_filtered` et `non_company_filtered`. Un titre réel dont la fiche Yahoo est vide est aussi écarté tant que sa fiche reste vide (par exemple PUM.DE ou MONC.MI dans les derniers historiques). Aucun seuil ne change, aucun appel réseau, aucune dépendance.

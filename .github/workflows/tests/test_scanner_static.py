@@ -218,6 +218,82 @@ def test_workflow_discover_universe_is_matrix_12():
     assert "UNIVERSE_GENERATION_ID: ${{ github.run_id }}" in source
 
 
+def _bloc_python_conflit_suivi():
+    source = (ROOT / ".github/workflows/bourse-pepites.yml").read_text(encoding="utf-8")
+    etape = source.split("- name: Sauvegarder les fichiers de suivi", 1)[1]
+    for bloc in etape.split("python - <<'PY'\n")[1:]:
+        code = bloc.split("\n          PY\n", 1)[0]
+        if "_stage(" in code:
+            return "\n".join(
+                ligne[10:] if ligne.startswith(" " * 10) else ligne
+                for ligne in code.splitlines()
+            )
+    raise AssertionError("bloc python de resolution du conflit suivi.json introuvable")
+
+
+def _git(cwd, *args):
+    import subprocess
+    return subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True, text=True)
+
+
+def _preparer_conflit_suivi(tmp_path, alertes_origine, alertes_scan):
+    import json
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _git(repo, "init", "-q", "-b", "main")
+    _git(repo, "config", "user.email", "test@example.com")
+    _git(repo, "config", "user.name", "Test")
+    base = {"alertes": [{"ticker": "GIL.DE"}], "maj": "2027-01-01T21:10:00+01:00", "collecte_maj": "2027-01-01T21:05:00+01:00"}
+    (repo / "suivi.json").write_text(json.dumps(base, ensure_ascii=False, indent=1), encoding="utf-8")
+    _git(repo, "add", "suivi.json")
+    _git(repo, "commit", "-qm", "base")
+    base_sha = _git(repo, "rev-parse", "HEAD").stdout.strip()
+    # Run 1 sur main : collecte_maj change.
+    run1 = dict(base, collecte_maj="2027-01-01T23:14:00+01:00")
+    (repo / "suivi.json").write_text(json.dumps(run1, ensure_ascii=False, indent=1), encoding="utf-8")
+    _git(repo, "commit", "-qam", "run 1")
+    # Run 2 : branche depuis le commit du run 1 (sans le commit collecte_maj), maj change.
+    _git(repo, "checkout", "-q", "-b", "scan", base_sha)
+    run2 = dict(base, alertes=alertes_scan, maj="2027-01-01T23:20:00+01:00")
+    (repo / "suivi.json").write_text(json.dumps(run2, ensure_ascii=False, indent=1), encoding="utf-8")
+    _git(repo, "commit", "-qam", "scan")
+    conflit = __import__("subprocess").run(["git", "rebase", "main"], cwd=repo, capture_output=True, text=True)
+    assert conflit.returncode != 0, "le test doit provoquer un conflit de rebase"
+    return repo
+
+
+def test_save_step_resolves_suivi_rebase_conflict(tmp_path):
+    import json
+    import subprocess
+    repo = _preparer_conflit_suivi(tmp_path, None, [{"ticker": "GIL.DE"}])
+    script = tmp_path / "resolution.py"
+    script.write_text(_bloc_python_conflit_suivi(), encoding="utf-8")
+    resultat = subprocess.run([__import__("sys").executable, str(script)], cwd=repo, capture_output=True, text=True)
+    assert resultat.returncode == 0, resultat.stderr
+    fusion = json.loads((repo / "suivi.json").read_text(encoding="utf-8"))
+    assert fusion["maj"] == "2027-01-01T23:20:00+01:00"
+    assert fusion["collecte_maj"] == "2027-01-01T23:14:00+01:00"
+    assert fusion["alertes"] == [{"ticker": "GIL.DE"}]
+    _git(repo, "add", "suivi.json")
+    _git(repo, "-c", "core.editor=true", "rebase", "--continue")
+    assert _git(repo, "status", "--porcelain").stdout.strip() == ""
+    # Le commit du scan reste au-dessus de main, avec les deux horodatages.
+    assert _git(repo, "rev-list", "--count", "main..HEAD").stdout.strip() == "1"
+    assert _git(repo, "rev-parse", "HEAD~1").stdout.strip() == _git(repo, "rev-parse", "main").stdout.strip()
+
+
+def test_save_step_refuses_conflict_beyond_timestamps(tmp_path):
+    import subprocess
+    repo = _preparer_conflit_suivi(tmp_path, None, [{"ticker": "GIL.DE"}, {"ticker": "GDS.PA"}])
+    script = tmp_path / "resolution.py"
+    script.write_text(_bloc_python_conflit_suivi(), encoding="utf-8")
+    resultat = subprocess.run([__import__("sys").executable, str(script)], cwd=repo, capture_output=True, text=True)
+    assert resultat.returncode != 0
+    assert "resolution manuelle requise" in resultat.stdout
+    assert "<<<<<<<" in (repo / "suivi.json").read_text(encoding="utf-8")
+    _git(repo, "rebase", "--abort")
+
+
 def test_workflow_has_merge_universe_job_and_collect_depends_on_it():
     source = (ROOT / ".github/workflows/bourse-pepites-memoire.yml").read_text(encoding="utf-8")
     assert "merge-universe:" in source
