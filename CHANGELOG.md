@@ -1,5 +1,12 @@
 # CHANGELOG — Bourse Pépites
 
+## [2027-01-01] — Verrouillage du SHA entre le run 1 et le run 2
+
+- **Demande de l'utilisateur** : le run 2 récupère exactement le commit du run 1 et l'écrit dans ses logs.
+- **Workflow `bourse-pepites.yml`** : l'étape `memory_run` passe avant la récupération du dépôt. Elle lit `head_sha` du run mémoire choisi (`getWorkflowRun`), l'exporte, et le job échoue si ce commit est illisible. Le dépôt est récupéré à ce commit (`ref: ${{ steps.memory_run.outputs.head_sha || github.sha }}`). Une étape « Verifier le commit du code analyse » affiche le commit du run 1 et celui du run 2, et échoue s'ils diffèrent.
+- **Inchangé** : un seul artifact, run 2 strictement hors ligne, aucune dépendance.
+- **Tests et documentation** : `.github/workflows/tests/test_pipeline_robustness.py`, AGENTS.md, README.md, NOTES_CORRECTIONS.md.
+
 ## [2027-01-01] — Entreprises seulement aussi pour les pépites ; alertes 3NVD.AS effacées
 
 - **Demande de l'utilisateur** : appliquer le filtre « entreprises seulement » aux pépites comme aux chutes, et effacer 3NVD.AS.

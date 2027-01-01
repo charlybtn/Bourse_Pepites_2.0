@@ -602,6 +602,19 @@ def test_scanner_uses_triggering_run_artifacts():
     assert "workflow_run:" in text
 
 
+def test_scanner_locks_code_to_memory_run_commit():
+    text = (ROOT / ".github/workflows/bourse-pepites.yml").read_text(encoding="utf-8")
+    assert "getWorkflowRun" in text
+    assert 'core.setOutput("head_sha", headSha)' in text
+    assert "ref: ${{ steps.memory_run.outputs.head_sha || github.sha }}" in text
+    assert "git rev-parse HEAD" in text
+    assert "Commit du run memoire (run 1) : $expected" in text
+    # Le run memoire est identifie avant de recuperer le depot, qui est verifie avant le scan.
+    assert text.index("id: memory_run") < text.index("actions/checkout@v5")
+    assert text.index("actions/checkout@v5") < text.index("git rev-parse HEAD")
+    assert text.index("git rev-parse HEAD") < text.index("--offline-data-dir pipeline_data")
+
+
 def test_offline_scanner_makes_no_yahoo_requests(monkeypatch, tmp_path):
     def forbidden(*args, **kwargs):
         raise AssertionError("appel Yahoo en mode hors ligne")

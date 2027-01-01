@@ -1,6 +1,12 @@
 Notes de déploiement (état actuel)
 
 ---
+Note complémentaire (01/01/2027) — verrouillage du SHA entre le run 1 et le run 2
+
+Demande de l'utilisateur : le run 2 doit récupérer exactement le commit du run 1 et l'écrire dans ses logs. Dans `.github/workflows/bourse-pepites.yml`, l'étape `memory_run` s'exécute désormais avant `actions/checkout`. Après avoir trouvé l'artefact, elle lit le commit du run mémoire choisi par l'API (`getWorkflowRun`, champ `head_sha`), l'écrit dans le journal (`Commit verrouille du run memoire <id> : <sha>`) et l'exporte dans `head_sha`. Le dépôt est récupéré à ce commit (`ref: ${{ steps.memory_run.outputs.head_sha || github.sha }}`). Si le commit est illisible, le job échoue avec un message explicite. Une étape « Verifier le commit du code analyse » compare `git rev-parse HEAD` au commit attendu, affiche les deux valeurs dans les logs et échoue si elles diffèrent. Le run 1 n'est pas modifié. Aucun seuil, aucun appel réseau, aucune dépendance.
+Fichiers modifiés : .github/workflows/bourse-pepites.yml, .github/workflows/tests/test_pipeline_robustness.py, AGENTS.md, README.md, CHANGELOG.md, NOTES_CORRECTIONS.md.
+
+---
 Note complémentaire (01/01/2027) — entreprises seulement aussi pour les pépites ; 3NVD.AS effacé
 
 Demande de l'utilisateur : appliquer le filtre « entreprises seulement » aux chutes et aux pépites, et effacer 3NVD.AS. Dans `run_scan`, la boucle des alertes pépites (`scored`) appelle `is_company_security(company_info)` après le dossier d'exclusion et avant le tri ; compteur `non_company_filtered`, exposé dans `audit.funnel`. Tous les seuils du funnel pépite et du funnel chute restent inchangés (score technique 40, probabilité 60 % par paliers, borne basse 40 %, gain net 10 %, une alerte par run, tri par `p_win`). L'alerte 3NVD.AS est retirée de `suivi.json` (restent GIL.DE et GDS.PA). Aucun appel réseau, aucune dépendance.

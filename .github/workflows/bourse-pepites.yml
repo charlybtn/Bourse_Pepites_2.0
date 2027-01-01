@@ -30,11 +30,6 @@ jobs:
        github.event.workflow_run.conclusion != 'cancelled')
 
     steps:
-      - name: Recuperer le depot
-        uses: actions/checkout@v5
-        with:
-          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_branch || github.ref_name }}
-
       - name: Trouver un artefact memoire disponible pour ce cycle
         id: memory_run
         uses: actions/github-script@v8
@@ -105,9 +100,46 @@ jobs:
               return;
             }
 
+            let headSha = "";
+            try {
+              const runInfo = await github.rest.actions.getWorkflowRun({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                run_id: selectedRunId
+              });
+              headSha = String((runInfo.data && runInfo.data.head_sha) || "");
+            } catch (error) {
+              core.warning(`Lecture du commit du run memoire ${selectedRunId} impossible : ${error.message}`);
+            }
+            if (!headSha) {
+              core.setOutput("artifact_found", "false");
+              core.setFailed(`Le run memoire ${selectedRunId} n'a pas de commit lisible : impossible de verrouiller le code du scanner.`);
+              return;
+            }
+            core.setOutput("head_sha", headSha);
+            core.info(`Commit verrouille du run memoire ${selectedRunId} : ${headSha}`);
+
             core.setOutput("artifact_found", "true");
             core.setOutput("run_id", String(selectedRunId));
             core.info(`Artefact memoire disponible : run ${selectedRunId}, ${artifact.size_in_bytes} octets.`);
+
+      - name: Recuperer le depot au commit exact du run memoire
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ steps.memory_run.outputs.head_sha || github.sha }}
+
+      - name: Verifier le commit du code analyse
+        if: steps.memory_run.outputs.artifact_found == 'true'
+        run: |
+          expected="${{ steps.memory_run.outputs.head_sha }}"
+          actual="$(git rev-parse HEAD)"
+          echo "Commit du run memoire (run 1) : $expected"
+          echo "Commit du code analyse (run 2) : $actual"
+          if [ "$actual" != "$expected" ]; then
+            echo "::error::Le code recupere ($actual) n'est pas le commit du run memoire ($expected)."
+            exit 1
+          fi
+          echo "Code verrouille sur le commit du run memoire."
 
       - name: Echouer explicitement si aucun artefact memoire exploitable
         if: steps.memory_run.outputs.artifact_found != 'true'
