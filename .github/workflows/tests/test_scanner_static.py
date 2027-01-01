@@ -248,8 +248,10 @@ def _preparer_conflit_suivi(tmp_path, alertes_origine, alertes_scan):
     _git(repo, "add", "suivi.json")
     _git(repo, "commit", "-qm", "base")
     base_sha = _git(repo, "rev-parse", "HEAD").stdout.strip()
-    # Run 1 sur main : collecte_maj change.
+    # Run 1 sur main : collecte_maj change (et eventuellement les alertes).
     run1 = dict(base, collecte_maj="2027-01-01T23:14:00+01:00")
+    if alertes_origine is not None:
+        run1["alertes"] = alertes_origine
     (repo / "suivi.json").write_text(json.dumps(run1, ensure_ascii=False, indent=1), encoding="utf-8")
     _git(repo, "commit", "-qam", "run 1")
     # Run 2 : branche depuis le commit du run 1 (sans le commit collecte_maj), maj change.
@@ -282,9 +284,36 @@ def test_save_step_resolves_suivi_rebase_conflict(tmp_path):
     assert _git(repo, "rev-parse", "HEAD~1").stdout.strip() == _git(repo, "rev-parse", "main").stdout.strip()
 
 
+def test_save_step_keeps_new_scan_alert_and_collection_timestamp(tmp_path):
+    import json
+    import subprocess
+    nouvelle = {"ticker": "GDS.PA", "prix_entree": 12.34, "date": "2027-01-01T23:20:00+01:00"}
+    repo = _preparer_conflit_suivi(tmp_path, None, [{"ticker": "GIL.DE"}, nouvelle])
+    script = tmp_path / "resolution.py"
+    script.write_text(_bloc_python_conflit_suivi(), encoding="utf-8")
+    resultat = subprocess.run([__import__("sys").executable, str(script)], cwd=repo, capture_output=True, text=True)
+    assert resultat.returncode == 0, resultat.stderr
+    assert "version du scan + collecte_maj du run 1" in resultat.stdout
+    fusion = json.loads((repo / "suivi.json").read_text(encoding="utf-8"))
+    assert fusion["maj"] == "2027-01-01T23:20:00+01:00"
+    assert fusion["collecte_maj"] == "2027-01-01T23:14:00+01:00"
+    assert fusion["alertes"] == [{"ticker": "GIL.DE"}, nouvelle]
+    _git(repo, "add", "suivi.json")
+    _git(repo, "-c", "core.editor=true", "rebase", "--continue")
+    assert _git(repo, "status", "--porcelain").stdout.strip() == ""
+    # Le commit pousse garde la nouvelle alerte du scan et le collecte_maj du run 1.
+    pousse = json.loads(_git(repo, "show", "HEAD:suivi.json").stdout)
+    assert pousse["alertes"] == [{"ticker": "GIL.DE"}, nouvelle]
+    assert pousse["collecte_maj"] == "2027-01-01T23:14:00+01:00"
+
+
 def test_save_step_refuses_conflict_beyond_timestamps(tmp_path):
     import subprocess
-    repo = _preparer_conflit_suivi(tmp_path, None, [{"ticker": "GIL.DE"}, {"ticker": "GDS.PA"}])
+    repo = _preparer_conflit_suivi(
+        tmp_path,
+        [{"ticker": "GIL.DE"}, {"ticker": "RUN1.PA"}],
+        [{"ticker": "GIL.DE"}, {"ticker": "GDS.PA"}],
+    )
     script = tmp_path / "resolution.py"
     script.write_text(_bloc_python_conflit_suivi(), encoding="utf-8")
     resultat = subprocess.run([__import__("sys").executable, str(script)], cwd=repo, capture_output=True, text=True)

@@ -1,5 +1,12 @@
 # CHANGELOG — Bourse Pépites
 
+## [2027-01-01] — Conflit `suivi.json` : nouvelle alerte du scan conservée
+
+- **Demande de l'utilisateur** : ajouter un test du cas où le run 2 ajoute une alerte dans `suivi.json` pendant que le run 1 change `collecte_maj`. La résolution doit garder l'alerte du scan et le `collecte_maj` du run 1.
+- **Workflow `bourse-pepites.yml`** : la résolution ne compare plus le scan à `origin/main`, mais `origin/main` (stage `:2:`) à l'ancêtre commun (`:1:`) hors `collecte_maj`. Si `origin/main` n'a changé que `collecte_maj`, la version du scan est gardée en entier (nouvelle alerte comprise) avec le `collecte_maj` du run 1. Sinon, ou si l'ancêtre commun manque, le job échoue avec `resolution manuelle requise`.
+- **Tests** : `test_save_step_keeps_new_scan_alert_and_collection_timestamp` (rebase réel en conflit, nouvelle alerte + `collecte_maj` du run 1 dans le commit poussé) ; le test de refus utilise maintenant un run 1 qui change aussi une alerte.
+- **Inchangé** : scanner, seuils, écritures différées, aucune dépendance.
+
 ## [2027-01-01] — Conflit de rebase sur `suivi.json` résolu automatiquement
 
 - **Demande de l'utilisateur** : l'étape « Sauvegarder les fichiers de suivi » ne doit plus échouer quand `origin/main` a changé `collecte_maj` (run 1) pendant que le run 2 change `maj`.

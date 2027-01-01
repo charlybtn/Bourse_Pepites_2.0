@@ -1,6 +1,12 @@
 Notes de déploiement (état actuel)
 
 ---
+Note complémentaire (01/01/2027) — conflit suivi.json : nouvelle alerte du scan conservée
+
+Demande de l'utilisateur : ajouter un test du cas où le run 2 ajoute une nouvelle alerte dans `suivi.json` pendant que le run 1 change `collecte_maj`. La résolution doit garder l'alerte du scan et le `collecte_maj` du run 1. Dans `.github/workflows/bourse-pepites.yml`, la résolution compare maintenant `origin/main` (stage Git `:2:`) à l'ancêtre commun (`:1:`) hors `collecte_maj` : si `origin/main` n'a changé que `collecte_maj`, la version du scan est gardée en entier (nouvelle alerte comprise) et reçoit le `collecte_maj` du run 1, puis `git add suivi.json`, `GIT_EDITOR=true git rebase --continue` et le push. Le job échoue toujours si un autre fichier est en conflit, si l'ancêtre commun manque ou si `origin/main` a changé autre chose que `collecte_maj`. Le scanner, les seuils et les écritures différées ne changent pas. Aucune dépendance ajoutée.
+Fichiers modifiés : .github/workflows/bourse-pepites.yml, .github/workflows/tests/test_scanner_static.py, AGENTS.md, CHANGELOG.md, NOTES_CORRECTIONS.md.
+
+---
 Note complémentaire (01/01/2027) — conflit de rebase sur suivi.json résolu dans l'étape de sauvegarde
 
 Demande de l'utilisateur : l'étape « Sauvegarder les fichiers de suivi » du run 2 ne doit plus échouer quand `origin/main` a changé `collecte_maj` (commit du run 1) pendant que le run 2 change `maj`. Dans `.github/workflows/bourse-pepites.yml`, si `git pull --rebase origin "$TARGET_BRANCH"` échoue, l'étape vérifie que le seul fichier en conflit est `suivi.json` puis compare la version distante (stage Git `:2:`) et la version du scan (`:3:`) : si elles ne diffèrent que par `maj` et `collecte_maj`, la version du scan est conservée avec le `collecte_maj` de `origin/main`, puis `git add suivi.json`, `GIT_EDITOR=true git rebase --continue` et le push. Tout autre conflit (autre fichier ou différence dans les alertes) arrête toujours le job avec un message explicite. Le scanner, les seuils et les écritures différées ne changent pas. Aucune dépendance ajoutée.
