@@ -2797,10 +2797,11 @@ ACTIVITE_FR = {
     "Waste Management": "gestion des déchets",
 }
 
-# Filtre « entreprise seulement » de l'alerte de chute (règle 2026-12-30, cas 3NVD.AS) :
+# Filtre « entreprise seulement » des alertes (règle 2026-12-30, cas 3NVD.AS) :
 # les produits à effet de levier et les trackers (ETP, ETC, ETN, ETF, warrants, etc.)
-# ne sont pas des entreprises et ne doivent jamais être alertés. Yahoo classe ces
-# produits en quoteType EQUITY : la détection repose donc aussi sur le nom.
+# ne sont pas des entreprises et ne doivent jamais être alertés, ni en pépite ni en
+# chute. Yahoo classe ces produits en quoteType EQUITY : la détection repose donc
+# aussi sur le nom.
 PRODUIT_NON_ENTREPRISE_RE = re.compile(
     r"\b(?:ETP|ETC|ETN|ETF|UCITS|WARRANT|LEVERAGED|OPEN\s+END)\b"
     r"|LEVERAGE\s+SHARES|INCOME\s*SHARES|21SHARES|XTRACKERS|\bISHARES\b|VANECK"
@@ -3734,6 +3735,13 @@ def run_scan(args):
             if c["ticker"].upper() in folder:
                 count("spam_filtered")
                 continue
+            try:
+                company_info = get_fundamental_info(c["ticker"])
+            except Exception:
+                company_info = {}
+            if not is_company_security(company_info):
+                count("non_company_filtered")
+                continue
             alerts.append(c)
     top_alerts = alerts[:1]
     if top_alerts:
@@ -3863,7 +3871,7 @@ def run_scan(args):
         })
     alert_count = len(top_alerts) + len(top_drops)
     audit = {
-        "funnel": {key: int(STATS.get(key, 0)) for key in ("history_stale", "no_indicators", "below_technical_score", "no_bootstrap", "below_probability_or_lower_bound", "passed_probability", "below_min_net_gain", "spam_filtered", "drop_detected", "drop_spam_filtered", "drop_non_company_filtered", "drop_below_probability", "drop_below_net_gain")},
+        "funnel": {key: int(STATS.get(key, 0)) for key in ("history_stale", "no_indicators", "below_technical_score", "no_bootstrap", "below_probability_or_lower_bound", "passed_probability", "below_min_net_gain", "spam_filtered", "non_company_filtered", "drop_detected", "drop_spam_filtered", "drop_non_company_filtered", "drop_below_probability", "drop_below_net_gain")},
         "analysed_with_indicators": len(gains_sorted),
         "potential_net_gain_eur": {
             "min": round(gains_sorted[0], 2) if gains_sorted else None,

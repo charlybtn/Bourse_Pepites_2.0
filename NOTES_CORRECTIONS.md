@@ -1,6 +1,12 @@
 Notes de déploiement (état actuel)
 
 ---
+Note complémentaire (01/01/2027) — entreprises seulement aussi pour les pépites ; 3NVD.AS effacé
+
+Demande de l'utilisateur : appliquer le filtre « entreprises seulement » aux chutes et aux pépites, et effacer 3NVD.AS. Dans `run_scan`, la boucle des alertes pépites (`scored`) appelle `is_company_security(company_info)` après le dossier d'exclusion et avant le tri ; compteur `non_company_filtered`, exposé dans `audit.funnel`. Tous les seuils du funnel pépite et du funnel chute restent inchangés (score technique 40, probabilité 60 % par paliers, borne basse 40 %, gain net 10 %, une alerte par run, tri par `p_win`). L'alerte 3NVD.AS est retirée de `suivi.json` (restent GIL.DE et GDS.PA). Aucun appel réseau, aucune dépendance.
+Fichiers modifiés : agents_bourse.py, suivi.json, .github/workflows/tests/test_chutes_2026_12_29.py, AGENTS.md, README.md, CHANGELOG.md, NOTES_CORRECTIONS.md.
+
+---
 Note complémentaire (30/12/2026) — alertes de chute : entreprises seulement (produits à effet de levier exclus)
 
 Demande de l'utilisateur : exclure de l'alerte de chute les produits à effet de levier comme 3NVD.AS ; seules les entreprises doivent être alertées. Le run 136 a envoyé une alerte sur 3NVD.AS (Leverage Shares 3x NVIDIA ETP Securities, XS2820604770), un ETP à effet de levier 3x sur NVIDIA que Yahoo classe en `quoteType EQUITY` avec `typeDisp Equity`. Nouveau `is_company_security(info)` : refuse un `quoteType` ou `typeDisp` de produit (`TYPES_NON_ENTREPRISE` : ETF, MUTUALFUND, INDEX, CURRENCY, CRYPTOCURRENCY, FUTURE, OPTION, WARRANT, ETP, ETC, ETN, STRUCTURED...) et un nom qui contient un mot-clé de produit (`PRODUIT_NON_ENTREPRISE_RE` : ETP, ETC, ETN, ETF, UCITS, WARRANT, LEVERAGED, OPEN END, Leverage Shares, IncomeShares, 21Shares, Xtrackers, iShares, VanEck, CoinShares, Bitwise, WisdomTree, DDA Physical, nxtAssets, « 3x Long », « 2x Daily Leveraged », « X Short », « Daily Short »...). Une fiche vide ou absente n'est pas un indice de produit : le titre reste autorisé (cas 21ON.DE). Dans `run_scan`, le filtre s'applique dans le funnel chute après le dossier d'exclusion et avant les seuils (`count("drop_non_company_filtered")`, exposé dans `audit.funnel` et `audit.chutes.produits_exclus`). Aucun seuil ni filtre existant ne change (baisse ≥ 50 % sur 30 séances, `p_win` ≥ 60 % sur 252 séances, gain net ≥ 10 %, une alerte par run, tri par `p_win`). Aucun appel réseau, aucune dépendance. Le funnel pépite n'est pas touché.

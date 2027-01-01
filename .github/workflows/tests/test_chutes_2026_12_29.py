@@ -315,6 +315,22 @@ def test_drop_alert_excludes_leveraged_products_and_non_companies():
     assert bp.CFG.min_net_gain_pct == 10.0
 
 
+def test_pepite_alert_excludes_leveraged_products_and_non_companies():
+    # Règle 2026-12-30 étendue aux pépites : seules les entreprises sont alertées.
+    source = (ROOT / "agents_bourse.py").read_text(encoding="utf-8")
+    assert 'if not is_company_security(company_info):' in source
+    assert 'count("non_company_filtered")' in source
+    start = source.index("for c in scored:")
+    end = source.index("top_alerts = alerts[:1]")
+    block = source[start:end]
+    assert "is_company_security(company_info)" in block
+    # Après le dossier d'exclusion, avant le tri et l'envoi ; les seuils ne changent pas.
+    assert block.index('count("spam_filtered")') < block.index("is_company_security(company_info)")
+    assert '"non_company_filtered"' in source
+    assert bp.CFG.min_net_gain_pct == 10.0
+    assert bp.CFG.lower_bound_min == 0.40
+
+
 def test_dashboard_displays_detected_drops():
     source = (ROOT / "index.html").read_text(encoding="utf-8")
     assert 'id="chutes"' in source

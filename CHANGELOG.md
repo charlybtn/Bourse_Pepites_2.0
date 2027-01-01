@@ -1,5 +1,13 @@
 # CHANGELOG — Bourse Pépites
 
+## [2027-01-01] — Entreprises seulement aussi pour les pépites ; alertes 3NVD.AS effacées
+
+- **Demande de l'utilisateur** : appliquer le filtre « entreprises seulement » aux pépites comme aux chutes, et effacer 3NVD.AS.
+- **Ajout** : dans `run_scan`, la boucle des alertes pépites (`scored`) appelle `is_company_security` après le dossier d'exclusion et avant le tri ; compteur `non_company_filtered`, exposé dans `audit.funnel`.
+- **Données** : l'alerte 3NVD.AS est retirée de `suivi.json` (restent GIL.DE et GDS.PA).
+- **Inchangé** : tous les seuils du funnel pépite et du funnel chute, une alerte par run, tri par `p_win`. Aucun appel réseau, aucune dépendance.
+- **Tests et documentation** : `.github/workflows/tests/test_chutes_2026_12_29.py`, AGENTS.md, README.md, NOTES_CORRECTIONS.md.
+
 ## [2026-12-30] — Alertes de chute : entreprises seulement (produits à effet de levier exclus)
 
 - **Demande de l'utilisateur** : exclure de l'alerte de chute les produits à effet de levier comme 3NVD.AS ; seules les entreprises doivent être alertées.
